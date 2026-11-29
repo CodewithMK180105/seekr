@@ -163,7 +163,7 @@ export class GeminiLlmProvider implements LlmProvider {
           'X-goog-api-key': this.apiKey,
         },
         body: JSON.stringify(payload),
-        signal,
+        signal: signal as any,
       });
 
       if (res.ok) {
@@ -276,7 +276,7 @@ export class GeminiLlmProvider implements LlmProvider {
             'X-goog-api-key': this.apiKey,
           },
           body: JSON.stringify(payload),
-          signal: controller.signal,
+          signal: controller.signal as any,
         });
 
         clearTimeout(timer);

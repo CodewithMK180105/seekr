@@ -32,7 +32,7 @@ export class SerpApiSearchProvider implements SearchProvider {
           Accept: 'application/json',
           'User-Agent': options?.userAgent || 'SeekrBot/1.0',
         },
-        signal: controller.signal,
+        signal: controller.signal as any,
       });
 
       if (!res.ok) {

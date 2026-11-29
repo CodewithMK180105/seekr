@@ -4,6 +4,9 @@
   "private": true,
   "description": "AI-Powered Hybrid Search & Research Engine",
   "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=20.0.0 <=22.x"
+  },
   "scripts": {
     "build": "pnpm -r run build",
     "dev:api": "pnpm --filter @seekr/api dev",

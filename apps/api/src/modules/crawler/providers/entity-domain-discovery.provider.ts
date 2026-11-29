@@ -61,7 +61,7 @@ export class EntityDomainDiscoveryProvider implements SearchProvider {
             'User-Agent': this.userAgent,
             Accept: 'text/html,application/xhtml+xml',
           },
-          signal: controller.signal,
+          signal: controller.signal as any,
           redirect: 'follow',
         });
 

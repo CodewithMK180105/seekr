@@ -158,7 +158,7 @@ export class DynamicCrawlerService {
           'User-Agent': this.userAgent,
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         },
-        signal: controller.signal,
+        signal: controller.signal as any,
       });
 
       if (!res.ok) {

@@ -36,7 +36,7 @@ export class DuckDuckGoDiscoveryProvider implements SearchProvider {
           'User-Agent': this.userAgent,
           Accept: 'application/json',
         },
-        signal: controller.signal,
+        signal: controller.signal as any,
       });
 
       if (!res.ok) return [];

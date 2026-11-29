@@ -82,7 +82,7 @@ export class WikipediaDiscoveryProvider implements SearchProvider {
             'User-Agent': this.userAgent,
             Accept: 'application/json',
           },
-          signal: controller.signal,
+          signal: controller.signal as any,
         });
 
         if (res.ok) {
@@ -138,7 +138,7 @@ export class WikipediaDiscoveryProvider implements SearchProvider {
             'User-Agent': this.userAgent,
             Accept: 'application/json',
           },
-          signal: controller.signal,
+          signal: controller.signal as any,
         });
 
         if (res.ok) {

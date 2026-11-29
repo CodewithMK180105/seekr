@@ -34,7 +34,7 @@ export class BraveSearchProvider implements SearchProvider {
           'X-Subscription-Token': this.apiKey!,
           'User-Agent': options?.userAgent || 'SeekrBot/1.0',
         },
-        signal: controller.signal,
+        signal: controller.signal as any,
       });
 
       if (!res.ok) {

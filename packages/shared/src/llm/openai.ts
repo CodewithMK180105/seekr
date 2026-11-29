@@ -130,7 +130,7 @@ export class OpenAILlmProvider implements LlmProvider {
         Authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify(payload),
-      signal,
+      signal: signal as any,
     });
 
     if (!response.ok) {
@@ -211,7 +211,7 @@ export class OpenAILlmProvider implements LlmProvider {
             Authorization: `Bearer ${this.apiKey}`,
           },
           body: JSON.stringify(payload),
-          signal: controller.signal,
+          signal: controller.signal as any,
         });
 
         clearTimeout(timer);
