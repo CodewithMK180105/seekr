@@ -8,6 +8,8 @@ import {
 import { SearchResultItem } from '@seekr/types';
 import { webDiscoveryService } from './web-discovery.service.js';
 import { VectorRetrieverService } from '../search/services/vector-retriever.service.js';
+import { KeywordRetrieverService } from '../search/services/keyword-retriever.service.js';
+import { RankedSearchResult } from '../search/search.types.js';
 import { extractContent } from './extractors/index.js';
 import { normalizeUrl, extractDomain } from './url-normalizer.js';
 import { queryUnderstandingService } from '../search/services/query-understanding.service.js';
@@ -64,9 +66,24 @@ export class DynamicCrawlerService {
       return [];
     }
 
-    // 3. Search and calibrate freshly indexed documents using pgvector semantic ranking
+    // 3. Search freshly indexed documents using vector retrieval with keyword fallback
     const vectorRetriever = new VectorRetrieverService();
-    const rankedCandidates = await vectorRetriever.search(rawQuery, 20);
+    const keywordRetriever = new KeywordRetrieverService();
+    let rankedCandidates: RankedSearchResult[] = [];
+
+    try {
+      rankedCandidates = await vectorRetriever.search(rawQuery, 20);
+    } catch {
+      // Vector retrieval failed or quota degraded
+    }
+
+    if (rankedCandidates.length === 0) {
+      try {
+        rankedCandidates = await keywordRetriever.search(rawQuery, 20);
+      } catch (kwErr) {
+        console.warn('[DynamicCrawler] Post-crawl keyword search failed:', kwErr);
+      }
+    }
 
     // 4. Deduplicate at Document Level (so 1 document does not dominate results)
     const seenDocIds = new Set<string>();
@@ -113,14 +130,19 @@ export class DynamicCrawlerService {
     // A. SSRF Guard
     const safeUrl = await validateSafeUrl(normalizedTarget);
 
-    // B. Check if already indexed in database by URL
+    // B. Check if already indexed in database by URL with valid chunks
     const existingDoc = await prisma.document.findUnique({
       where: { url: safeUrl },
-      select: { id: true },
+      select: {
+        id: true,
+        _count: {
+          select: { chunks: true },
+        },
+      },
     });
 
-    if (existingDoc) {
-      console.log(`[DynamicCrawler] Document already indexed: ${safeUrl}`);
+    if (existingDoc && existingDoc._count.chunks > 0) {
+      console.log(`[DynamicCrawler] Document already indexed with ${existingDoc._count.chunks} chunks: ${safeUrl}`);
       return existingDoc.id;
     }
 
@@ -279,17 +301,24 @@ export class DynamicCrawlerService {
     let embeddings: number[][];
     try {
       embeddings = await provider.embedBatch(texts);
-    } catch (embedErr) {
-      console.error('[DynamicCrawler] Batch embedding generation failed:', embedErr);
-      return doc.id;
+    } catch (embedErr: any) {
+      console.warn(
+        `[DynamicCrawler] Batch embedding generation failed (${embedErr?.message || embedErr}); using zero-vector fallback for ${chunksToIndex.length} chunks.`
+      );
+      const dim = provider.dimension || 768;
+      const zeroVec = new Array(dim).fill(0);
+      embeddings = chunksToIndex.map(() => zeroVec);
     }
+
+    // Clean up any stale or empty chunks for this document ID before inserting
+    await prisma.documentChunk.deleteMany({
+      where: { documentId: doc.id },
+    });
 
     // J. Insert Chunks with pgvector embedding and Full-Text Search tsvector
     for (let i = 0; i < chunksToIndex.length; i++) {
       const chunk = chunksToIndex[i];
-      const emb = embeddings[i];
-      if (!emb || emb.length === 0) continue;
-
+      const emb = embeddings[i] || new Array(provider.dimension || 768).fill(0);
       const vectorString = `[${emb.join(',')}]`;
       const tokenCount = chunk.tokenCount || Math.ceil(chunk.content.length / 4);
 

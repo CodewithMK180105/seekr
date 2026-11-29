@@ -1,4 +1,5 @@
 import { SearchProvider, SearchProviderCandidate, SearchProviderOptions } from './provider.interface.js';
+import { queryUnderstandingService } from '../../search/services/query-understanding.service.js';
 
 /**
  * Normalizes user queries by stripping conversational filler while preserving
@@ -60,9 +61,12 @@ export class WikipediaDiscoveryProvider implements SearchProvider {
     };
 
     // 1. Check Wikimedia REST API summary for direct entity matches (e.g., "Paris", "Virat Kohli")
-    const entityTerms = Array.from(new Set([entityCandidate, cleaned])).filter(
-      (t) => t && t.length >= 2 && !t.includes('/')
-    );
+    const parsed = queryUnderstandingService.parseQuery(raw);
+    const keywordsPhrase = parsed.coreKeywords.slice(0, 4).join(' ');
+
+    const entityTerms = Array.from(
+      new Set([parsed.entityCandidate, entityCandidate, cleaned, keywordsPhrase])
+    ).filter((t): t is string => Boolean(t && t.length >= 2 && !t.includes('/')));
 
     for (const term of entityTerms) {
       if (candidates.length >= limit) break;
@@ -111,7 +115,10 @@ export class WikipediaDiscoveryProvider implements SearchProvider {
     }
 
     // 2. Full-Text Wikimedia Search (action=query&list=search)
-    const searchTerms = [cleaned];
+    const searchTerms: string[] = [cleaned];
+    if (keywordsPhrase && keywordsPhrase !== cleaned) {
+      searchTerms.push(keywordsPhrase);
+    }
     if (cleaned.toLowerCase() !== original.toLowerCase()) {
       searchTerms.push(original);
     }

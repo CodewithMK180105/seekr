@@ -185,7 +185,7 @@ export async function runMilestone9Benchmark(): Promise<void> {
     let dcgAt10 = 0;
     let idcgAt10 = 0;
 
-    items.forEach((item, rIdx) => {
+    items.forEach((item: any, rIdx: number) => {
       const rank = rIdx + 1;
       const titleLower = (item.title || '').toLowerCase();
       const contentLower = (item.content || '').toLowerCase();

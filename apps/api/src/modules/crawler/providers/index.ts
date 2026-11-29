@@ -6,6 +6,7 @@ export * from './serpapi-search.provider.js';
 export * from './searxng-search.provider.js';
 export * from './wikipedia-discovery.provider.js';
 export * from './duckduckgo-discovery.provider.js';
+export * from './entity-domain-discovery.provider.js';
 
 import { SearchProvider } from './provider.interface.js';
 import { DirectUrlProvider } from './direct-url.provider.js';
@@ -15,6 +16,7 @@ import { SerpApiSearchProvider } from './serpapi-search.provider.js';
 import { SearxngSearchProvider } from './searxng-search.provider.js';
 import { WikipediaDiscoveryProvider } from './wikipedia-discovery.provider.js';
 import { DuckDuckGoDiscoveryProvider } from './duckduckgo-discovery.provider.js';
+import { EntityDomainDiscoveryProvider } from './entity-domain-discovery.provider.js';
 
 export class SearchProviderRegistry {
   private providers: SearchProvider[];
@@ -27,6 +29,7 @@ export class SearchProviderRegistry {
       new SerpApiSearchProvider(),
       new SearxngSearchProvider(),
       new WikipediaDiscoveryProvider(),
+      new EntityDomainDiscoveryProvider(),
       new DuckDuckGoDiscoveryProvider(),
     ];
   }

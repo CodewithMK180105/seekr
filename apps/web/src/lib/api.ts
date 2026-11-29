@@ -49,6 +49,64 @@ export interface SearchSuggestionsData {
   suggestions: SuggestionItem[];
 }
 
+export interface ResearchSourceItem {
+  citationId: string;
+  citationIndex: number;
+  chunkId: string;
+  documentId: string;
+  title: string;
+  url: string;
+  sourceType: string;
+  rank: number;
+  content: string;
+}
+
+export interface ResearchSynthesisData {
+  id: string;
+  sessionId: string;
+  query: string;
+  answer: string;
+  citations: Array<{
+    citationId: string;
+    sourceIndex: number;
+    url: string;
+    title: string;
+    textSnippet: string;
+  }>;
+  sources: ResearchSourceItem[];
+  latencyMs: number;
+  insufficientContext: boolean;
+}
+
+/**
+ * Execute real Gemini LLM research synthesis with verified sentence citations.
+ */
+export async function executeResearchSynthesis(params: {
+  query: string;
+  mode?: SearchMode;
+  maxSources?: number;
+}): Promise<ResearchSynthesisData> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/research`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      query: params.query,
+      mode: params.mode || 'HYBRID',
+      maxSources: params.maxSources || 5,
+    }),
+  });
+
+  const body = await res.json();
+  if (!res.ok || !body.success) {
+    throw new Error(body?.error?.message || `Research synthesis failed with HTTP ${res.status}`);
+  }
+
+  return body.data;
+}
+
 export interface SearchAnalyticsData {
   totalQueries: number;
   avgLatencyMs: number;

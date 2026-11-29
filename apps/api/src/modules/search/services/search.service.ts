@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  prisma,
   searchRequestsTotal,
   searchZeroResultsTotal,
   searchFailuresTotal,
@@ -557,5 +558,16 @@ export class SearchService {
     }
 
     return response;
+  }
+
+  async getSearchById(id: string) {
+    return prisma.searchQuery.findUnique({
+      where: { id },
+      include: {
+        results: {
+          orderBy: { resultRank: 'asc' },
+        },
+      },
+    });
   }
 }

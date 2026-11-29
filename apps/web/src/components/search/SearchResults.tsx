@@ -26,11 +26,18 @@ import {
   Calendar,
   CheckCircle2,
 } from 'lucide-react';
-import { SearchResponseData, SearchResultItem, recordSearchClick } from '@/lib/api';
+import {
+  SearchResponseData,
+  SearchResultItem,
+  recordSearchClick,
+  executeResearchSynthesis,
+  ResearchSynthesisData,
+} from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { MarkdownSynthesis } from './MarkdownSynthesis';
 
 /**
  * High-legibility text component that highlights search query keywords.
@@ -74,6 +81,7 @@ function HighlightedText({ text, query }: { text: string; query?: string }) {
 
 /**
  * Gemini-style AI Response streaming synthesis component
+ * Connects directly to backend Gemini LLM research synthesis for grounded, plain-English answers
  */
 function GeminiAiSynthesis({
   query,
@@ -85,47 +93,90 @@ function GeminiAiSynthesis({
   onJumpToResult: (index: number) => void;
 }) {
   const [displayText, setDisplayText] = useState('');
-  const [isTyping, setIsTyping] = useState(true);
-
-  // Synthesize concise answer from top results
-  const summary = useMemo(() => {
-    if (!results || results.length === 0) return '';
-    const top = results.slice(0, 3);
-    const doc1 = top[0]?.title || 'primary documentation';
-    const snippet1 = (top[0]?.content || '').slice(0, 180).trim();
-    const doc2 = top[1]?.title ? ` and ${top[1].title}` : '';
-
-    return `According to verified technical sources in your library (${doc1}${doc2}): ${snippet1}...`;
-  }, [results]);
+  const [isTyping, setIsTyping] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [synthesis, setSynthesis] = useState<ResearchSynthesisData | null>(null);
 
   useEffect(() => {
-    if (!summary) return;
+    let isCurrent = true;
+    if (!query || query.trim().length === 0 || !results || results.length === 0) {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
     setDisplayText('');
-    setIsTyping(true);
+    setIsTyping(false);
 
-    let charIdx = 0;
-    const interval = setInterval(() => {
-      charIdx += 3;
-      if (charIdx >= summary.length) {
-        setDisplayText(summary);
-        setIsTyping(false);
-        clearInterval(interval);
-      } else {
-        setDisplayText(summary.slice(0, charIdx));
-      }
-    }, 20);
+    executeResearchSynthesis({ query })
+      .then((data) => {
+        if (!isCurrent) return;
+        setSynthesis(data);
+        setIsLoading(false);
 
-    return () => clearInterval(interval);
-  }, [summary]);
+        const fullAnswer = data.answer || '';
+        if (!fullAnswer) return;
+
+        setIsTyping(true);
+        let charIdx = 0;
+        const interval = setInterval(() => {
+          charIdx += 4;
+          if (charIdx >= fullAnswer.length) {
+            setDisplayText(fullAnswer);
+            setIsTyping(false);
+            clearInterval(interval);
+          } else {
+            setDisplayText(fullAnswer.slice(0, charIdx));
+          }
+        }, 15);
+      })
+      .catch((err) => {
+        if (!isCurrent) return;
+        console.warn('Research synthesis fetch failed, using clean fallback:', err);
+        setIsLoading(false);
+
+        // Fallback to top clean result snippet without raw markup
+        const top = results[0];
+        const cleanSnippet = (top?.content || '')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/[-0-9°′″NSEW\s\./;]+(?:\/|;)\s*[-0-9°′″NSEW\s\./;]+/g, ' ')
+          .slice(0, 240)
+          .trim();
+        const fallbackText = top
+          ? `According to verified documentation (${top.title}): ${cleanSnippet}...`
+          : 'No detailed synthesis available for this query.';
+        setDisplayText(fallbackText);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [query, results]);
 
   if (!results || results.length === 0) return null;
+
+  // Active citations from LLM or top results as fallback
+  const citations = useMemo(() => {
+    if (synthesis?.citations && synthesis.citations.length > 0) {
+      return synthesis.citations.map((c, idx) => ({
+        index: idx + 1,
+        title: c.title || `Source ${idx + 1}`,
+        url: c.url,
+      }));
+    }
+    return results.slice(0, 3).map((r, idx) => ({
+      index: idx + 1,
+      title: r.title || `Source ${idx + 1}`,
+      url: r.url,
+    }));
+  }, [synthesis, results]);
 
   return (
     <div className="p-5 rounded-2xl glass-panel border border-blue-500/30 dark:border-blue-400/20 bg-gradient-to-br from-blue-50/50 via-slate-50/40 to-indigo-50/30 dark:from-blue-950/20 dark:via-slate-900/40 dark:to-indigo-950/20 shadow-md space-y-3 animate-in fade-in duration-300">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-blue-600 text-white shadow-sm">
-            <Sparkles className="w-4 h-4 animate-pulse" />
+            <Sparkles className={cn('w-4 h-4', isLoading ? 'animate-spin' : 'animate-pulse')} />
           </div>
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
@@ -143,27 +194,51 @@ function GeminiAiSynthesis({
         </Badge>
       </div>
 
-      <div className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed font-sans">
-        <span>{displayText}</span>
-        {isTyping && (
-          <span className="inline-block w-1.5 h-4 ml-1 bg-blue-600 dark:bg-blue-400 animate-pulse" />
-        )}
-      </div>
+      {isLoading ? (
+        <div className="space-y-2 py-1">
+          <div className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 font-medium">
+            <Sparkles className="w-3.5 h-3.5 animate-spin" />
+            <span>Synthesizing verified answer with Gemini AI...</span>
+          </div>
+          <div className="h-4 w-3/4 rounded bg-blue-200/50 dark:bg-blue-800/30 animate-pulse" />
+          <div className="h-4 w-5/6 rounded bg-blue-200/40 dark:bg-blue-800/20 animate-pulse" />
+        </div>
+      ) : (
+        <MarkdownSynthesis
+          content={displayText}
+          isTyping={isTyping}
+          onJumpToCitation={(rank) => {
+            const el = document.getElementById(`result-card-${rank}`);
+            if (el) {
+              onJumpToResult(rank);
+            } else if (citations[rank - 1]?.url) {
+              window.open(citations[rank - 1].url, '_blank', 'noopener,noreferrer');
+            }
+          }}
+        />
+      )}
 
-      {/* Citation Chips linking to cards */}
+      {/* Citation Chips linking to cards or source URLs */}
       <div className="flex items-center gap-2 pt-1 border-t border-slate-200/60 dark:border-white/5 flex-wrap">
         <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
           Citations:
         </span>
-        {results.slice(0, 3).map((r, i) => (
+        {citations.map((c) => (
           <button
-            key={r.chunkId}
+            key={`${c.index}-${c.url}`}
             type="button"
-            onClick={() => onJumpToResult(i + 1)}
+            onClick={() => {
+              const el = document.getElementById(`result-card-${c.index}`);
+              if (el) {
+                onJumpToResult(c.index);
+              } else if (c.url) {
+                window.open(c.url, '_blank', 'noopener,noreferrer');
+              }
+            }}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-white/80 dark:bg-white/10 border border-slate-200/80 dark:border-white/10 hover:border-blue-500/40 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/20 transition-all shadow-sm"
           >
-            <span className="font-bold">[{i + 1}]</span>
-            <span className="truncate max-w-[150px]">{r.title || 'Source'}</span>
+            <span className="font-bold">[{c.index}]</span>
+            <span className="truncate max-w-[170px]">{c.title}</span>
           </button>
         ))}
       </div>

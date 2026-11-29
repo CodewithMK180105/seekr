@@ -6,6 +6,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
   private apiKey: string;
   private modelName: string;
   private endpoint: string;
+  private static circuitBreakerUntil = 0;
 
   constructor(apiKey: string) {
     this.apiKey = apiKey.trim().replace(/^["']|["']$/g, '');
@@ -36,7 +37,11 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
     return allVectors;
   }
 
-  private async callApiWithRetry(texts: string[], maxRetries = 3): Promise<number[][]> {
+  private async callApiWithRetry(texts: string[], maxRetries = 2): Promise<number[][]> {
+    if (Date.now() < GeminiEmbeddingProvider.circuitBreakerUntil) {
+      throw new Error('Gemini embedding quota exhausted. Circuit breaker active; falling back immediately.');
+    }
+
     const modelPath = this.modelName.startsWith('models/') ? this.modelName : `models/${this.modelName}`;
     const payload = {
       requests: texts.map((text) => ({
@@ -62,9 +67,29 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
           body: JSON.stringify(payload),
         });
 
-        if (response.status === 429 || response.status >= 500) {
+        if (response.status === 429) {
+          const errText = await response.text();
+          if (
+            errText.includes('Quota exceeded') ||
+            errText.includes('limit exceeded') ||
+            errText.includes('RESOURCE_EXHAUSTED') ||
+            errText.includes('free_tier_requests')
+          ) {
+            GeminiEmbeddingProvider.circuitBreakerUntil = Date.now() + 5 * 60 * 1000; // 5 minutes
+            console.warn('[GeminiEmbeddings] Daily quota exceeded. Circuit breaker opened for 5 minutes.');
+            throw new Error(`Gemini embedding quota exhausted: ${errText.slice(0, 200)}`);
+          }
+
           attempt++;
-          console.warn(`[GeminiEmbeddings] Rate limit / server error (${response.status}). Retrying in ${delay}ms...`);
+          console.warn(`[GeminiEmbeddings] Rate limit (429). Retrying in ${delay}ms...`);
+          await new Promise((res) => setTimeout(res, delay));
+          delay *= 2;
+          continue;
+        }
+
+        if (response.status >= 500) {
+          attempt++;
+          console.warn(`[GeminiEmbeddings] Server error (${response.status}). Retrying in ${delay}ms...`);
           await new Promise((res) => setTimeout(res, delay));
           delay *= 2;
           continue;
@@ -83,7 +108,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
         return data.embeddings.map((e: any) => e.values);
       } catch (err: any) {
         attempt++;
-        if (attempt >= maxRetries) throw err;
+        if (attempt >= maxRetries || err.message?.includes('Circuit breaker')) throw err;
         await new Promise((res) => setTimeout(res, delay));
         delay *= 2;
       }

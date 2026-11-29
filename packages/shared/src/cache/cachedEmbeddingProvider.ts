@@ -33,21 +33,24 @@ export class CachedEmbeddingProvider implements EmbeddingProvider {
     if (texts.length === 0) return [];
 
     const results: Array<number[] | null> = new Array(texts.length).fill(null);
+
+    // Check cache for each text deterministically
+    const cachedResults = await Promise.all(
+      texts.map((t) => this.cache.getEmbedding(this.name, t))
+    );
+
     const missingIndices: number[] = [];
     const missingTexts: string[] = [];
 
-    // Check cache for each text
-    await Promise.all(
-      texts.map(async (t, i) => {
-        const cached = await this.cache.getEmbedding(this.name, t);
-        if (cached && cached.length === this.dimension) {
-          results[i] = cached;
-        } else {
-          missingIndices.push(i);
-          missingTexts.push(t);
-        }
-      })
-    );
+    for (let i = 0; i < texts.length; i++) {
+      const cached = cachedResults[i];
+      if (cached && cached.length === this.dimension) {
+        results[i] = cached;
+      } else {
+        missingIndices.push(i);
+        missingTexts.push(texts[i]);
+      }
+    }
 
     // If all vectors were cached, return directly
     if (missingTexts.length === 0) {

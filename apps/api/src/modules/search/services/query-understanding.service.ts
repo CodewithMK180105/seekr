@@ -171,6 +171,15 @@ export class QueryUnderstandingService {
 
       if (!COMMON_STOP_WORDS.has(cleaned)) {
         keywords.push(cleaned);
+        // Include individual sub-tokens for hyphenated or underscored compound terms (e.g. crispr-cas9 -> crispr, cas9)
+        if (cleaned.includes('-') || cleaned.includes('_')) {
+          const subTokens = cleaned.split(/[-_]+/).filter((s) => s.length > 1 && !COMMON_STOP_WORDS.has(s));
+          for (const st of subTokens) {
+            if (!keywords.includes(st)) {
+              keywords.push(st);
+            }
+          }
+        }
       }
     }
 
@@ -248,6 +257,18 @@ export class QueryUnderstandingService {
     // Strip leading articles
     const stripped = cleanedQuery.replace(/^(the|a|an)\s+/i, '').trim();
     if (!stripped) return undefined;
+
+    // Detect proper multi-word capitalized entities anywhere in the query (e.g. "Industrial Revolution", "Great Wall")
+    const properNounPhraseMatch = stripped.match(/\b([A-Z][a-z0-9]+(?:\s+[A-Z][a-z0-9]+)+)\b/);
+    if (properNounPhraseMatch) {
+      return properNounPhraseMatch[1];
+    }
+
+    // Detect mid-sentence single proper nouns (e.g. "... Perseverance rover ...")
+    const midSentenceProperNoun = stripped.match(/(?<=\s)\b([A-Z][a-z0-9]{2,})\b/);
+    if (midSentenceProperNoun) {
+      return midSentenceProperNoun[1];
+    }
 
     // Direct capitalized multi-word phrases or single subject
     const words = stripped.split(/\s+/);

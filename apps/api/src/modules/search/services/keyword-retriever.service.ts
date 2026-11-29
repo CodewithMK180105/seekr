@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma, retrievalDurationSeconds } from '@seekr/shared';
 import { Retriever, RankedSearchResult } from '../search.types.js';
+import { queryUnderstandingService } from './query-understanding.service.js';
 
 interface RawKeywordRow {
   chunkId: string;
@@ -69,10 +70,11 @@ export class KeywordRetrieverService implements Retriever {
 
     const startTime = performance.now();
     try {
+      const parsed = queryUnderstandingService.parseQuery(cleanQuery);
+      const entityTerm = parsed.entityCandidate || parsed.coreKeywords.slice(0, 3).join(' ') || cleanQuery;
+
       // 4. Execute parameterized SQL query
-      // Uses websearch_to_tsquery with plainto_tsquery fallback.
-      // If query reduces to empty tsquery (e.g. only stop words or symbols),
-      // the CTE yields empty tsquery and WHERE pq.tsq != ''::tsquery safely returns 0 rows.
+      // Combines strict websearch query with entity-focused title and content matching.
       const rows = await this.db.$queryRaw<RawKeywordRow[]>`
         WITH parsed_query AS (
           SELECT
@@ -80,7 +82,8 @@ export class KeywordRetrieverService implements Retriever {
               WHEN websearch_to_tsquery('english', ${cleanQuery}) != ''::tsquery
                 THEN websearch_to_tsquery('english', ${cleanQuery})
               ELSE plainto_tsquery('english', ${cleanQuery})
-            END AS tsq
+            END AS tsq,
+            plainto_tsquery('english', ${entityTerm}) AS entity_tsq
         )
         SELECT
           dc.id AS "chunkId",
@@ -90,14 +93,21 @@ export class KeywordRetrieverService implements Retriever {
           d.title,
           d.url,
           s.source_type::text AS "sourceType",
-          ts_rank_cd(dc.search_vector, pq.tsq) AS score
+          (
+            ts_rank_cd(dc.search_vector, pq.tsq) * 1.5 +
+            ts_rank_cd(dc.search_vector, pq.entity_tsq) +
+            ts_rank_cd(to_tsvector('english', d.title), pq.entity_tsq) * 2.0
+          ) AS score
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
         JOIN sources s ON s.id = d.source_id
         CROSS JOIN parsed_query pq
-        WHERE pq.tsq != ''::tsquery
-          AND dc.search_vector @@ pq.tsq
-          AND (${targetSourceId}::uuid IS NULL OR d.source_id = ${targetSourceId}::uuid)
+        WHERE (
+          (pq.tsq != ''::tsquery AND dc.search_vector @@ pq.tsq)
+          OR (pq.entity_tsq != ''::tsquery AND dc.search_vector @@ pq.entity_tsq)
+          OR (pq.entity_tsq != ''::tsquery AND to_tsvector('english', d.title) @@ pq.entity_tsq)
+        )
+        AND (${targetSourceId}::uuid IS NULL OR d.source_id = ${targetSourceId}::uuid)
         ORDER BY score DESC, dc.id ASC
         LIMIT ${safeLimit};
       `;

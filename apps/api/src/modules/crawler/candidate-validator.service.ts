@@ -136,7 +136,6 @@ export class CandidateValidatorService {
     const totalKw = Math.max(1, queryKeywords.length);
     const titleRatio = titleMatches / totalKw;
     const snippetRatio = snippetMatches / totalKw;
-    const urlRatio = urlMatches / totalKw;
 
     // Provider Rank Signal (decaying with rank position: rank 1 = 1.0, rank 2 = 0.85, etc.)
     const providerRankScore = Math.max(0.1, 1 - (candidate.rank - 1) * 0.15);

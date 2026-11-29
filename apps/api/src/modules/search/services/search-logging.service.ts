@@ -30,6 +30,13 @@ export class SearchLoggingService {
       const normalizedQuery = cleanQuery.toLowerCase();
       const resultsToLog = (event.results || []).slice(0, Math.min(event.limit || 10, 10));
 
+      const modeMap: Record<string, 'KEYWORD' | 'SEMANTIC' | 'HYBRID'> = {
+        keyword: 'KEYWORD',
+        semantic: 'SEMANTIC',
+        hybrid: 'HYBRID',
+      };
+      const searchMode = modeMap[event.searchMode?.toLowerCase() || 'hybrid'] || 'HYBRID';
+
       await this.prisma.searchQuery.create({
         data: {
           id: event.searchQueryId,
@@ -37,7 +44,7 @@ export class SearchLoggingService {
           sessionId: event.sessionId ?? null,
           query: cleanQuery,
           normalizedQuery,
-          searchMode: event.searchMode,
+          searchMode,
           resultCount: event.resultCount,
           latencyMs: Math.max(0, Math.round(event.latencyMs)),
           page: event.page,
