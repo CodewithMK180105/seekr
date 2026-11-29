@@ -12,15 +12,35 @@ export function createApp(): Express {
   const app = express();
 
   // Basic Security & Headers
-  app.use(helmet() as any);
   app.use(
-    cors({
-      origin: [config.WEB_URL, 'http://localhost:3000'],
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
     }) as any
   );
+
+  const corsOptions = {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, '');
+      const configured = config.WEB_URL ? config.WEB_URL.replace(/\/+$/, '') : '';
+      if (
+        normalized === configured ||
+        normalized === 'http://localhost:3000' ||
+        normalized === 'http://127.0.0.1:3000' ||
+        normalized.endsWith('.vercel.app') ||
+        process.env.NODE_ENV !== 'production'
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
+  };
+
+  app.use(cors(corsOptions) as any);
+  app.options('*', cors(corsOptions) as any);
 
   // Parsers & Logging
   app.use(cookieParser() as any);
