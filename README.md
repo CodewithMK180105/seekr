@@ -301,7 +301,3 @@ pnpm dev
 - **MediaWiki Sanitization**: Strips `data-mw` JSON attributes, coordinates, navigation headers, and wikitext templates to prevent prompt injection and vector contamination.
 
 ---
-
-## 📄 License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
