@@ -12,18 +12,18 @@ export function createApp(): Express {
   const app = express();
 
   // Basic Security & Headers
-  app.use(helmet());
+  app.use(helmet() as any);
   app.use(
     cors({
       origin: [config.WEB_URL, 'http://localhost:3000'],
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
-    })
+    }) as any
   );
 
   // Parsers & Logging
-  app.use(cookieParser());
+  app.use(cookieParser() as any);
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
   app.use(requestLogger);
