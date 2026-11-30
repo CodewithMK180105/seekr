@@ -86,6 +86,61 @@ export class DuckDuckGoDiscoveryProvider implements SearchProvider {
         }
       }
 
+      // Fallback: If Instant API returned no candidates, query DuckDuckGo HTML search for real-world web discovery
+      if (candidates.length === 0) {
+        try {
+          const htmlRes = await fetch(
+            `https://html.duckduckgo.com/html/?q=${encodeURIComponent(cleaned)}`,
+            {
+              headers: {
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                Accept: 'text/html',
+              },
+              signal: controller.signal as any,
+            }
+          );
+
+          if (htmlRes.ok) {
+            const html = await htmlRes.text();
+            const linkRegex = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+            let match: RegExpExecArray | null;
+
+            while ((match = linkRegex.exec(html)) !== null && candidates.length < limit) {
+              let targetUrl = match[1];
+              if (targetUrl.includes('uddg=')) {
+                const uddgMatch = targetUrl.match(/uddg=([^&]+)/);
+                if (uddgMatch) {
+                  targetUrl = decodeURIComponent(uddgMatch[1]);
+                }
+              } else if (targetUrl.startsWith('//')) {
+                targetUrl = `https:${targetUrl}`;
+              }
+
+              const rawTitle = match[2].replace(/<[^>]+>/g, '').trim();
+
+              if (targetUrl.startsWith('http') && rawTitle) {
+                let domain: string | undefined;
+                try {
+                  domain = new URL(targetUrl).hostname.replace(/^www\./, '');
+                } catch {}
+
+                candidates.push({
+                  url: targetUrl,
+                  title: rawTitle,
+                  provider: this.name,
+                  rank: candidates.length + 1,
+                  domain,
+                  relevanceScore: Math.max(0.4, 0.85 - candidates.length * 0.1),
+                });
+              }
+            }
+          }
+        } catch {
+          // Gracefully continue
+        }
+      }
+
       return candidates.slice(0, limit);
     } catch (err: any) {
       if (err.name !== 'AbortError') {

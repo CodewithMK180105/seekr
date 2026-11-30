@@ -99,7 +99,7 @@ function GeminiAiSynthesis({
 
   useEffect(() => {
     let isCurrent = true;
-    if (!query || query.trim().length === 0 || !results || results.length === 0) {
+    if (!query || query.trim().length === 0) {
       setIsLoading(false);
       return;
     }
@@ -136,7 +136,7 @@ function GeminiAiSynthesis({
         setIsLoading(false);
 
         // Fallback to top clean result snippet without raw markup
-        const top = results[0];
+        const top = results && results.length > 0 ? results[0] : null;
         const cleanSnippet = (top?.content || '')
           .replace(/<[^>]+>/g, ' ')
           .replace(/[-0-9°′″NSEW\s\./;]+(?:\/|;)\s*[-0-9°′″NSEW\s\./;]+/g, ' ')
@@ -153,9 +153,7 @@ function GeminiAiSynthesis({
     };
   }, [query, results]);
 
-  if (!results || results.length === 0) return null;
-
-  // Active citations from LLM or top results as fallback
+  // Active citations from LLM or top results as fallback (called unconditionally before early return)
   const citations = useMemo(() => {
     if (synthesis?.citations && synthesis.citations.length > 0) {
       return synthesis.citations.map((c, idx) => ({
@@ -164,12 +162,14 @@ function GeminiAiSynthesis({
         url: c.url,
       }));
     }
-    return results.slice(0, 3).map((r, idx) => ({
+    return (results || []).slice(0, 3).map((r, idx) => ({
       index: idx + 1,
       title: r.title || `Source ${idx + 1}`,
       url: r.url,
     }));
   }, [synthesis, results]);
+
+  if (!results || results.length === 0) return null;
 
   return (
     <div className="p-5 rounded-2xl glass-panel border border-blue-500/30 dark:border-blue-400/20 bg-gradient-to-br from-blue-50/50 via-slate-50/40 to-indigo-50/30 dark:from-blue-950/20 dark:via-slate-900/40 dark:to-indigo-950/20 shadow-md space-y-3 animate-in fade-in duration-300">
@@ -586,7 +586,7 @@ export function SearchResults({
         {/* Main Content Area: Top Pagination + Result Cards */}
         <main className="lg:col-span-9 space-y-4">
           {/* Gemini AI Research Synthesis Card (when toggled on like SWIRL Image 3) */}
-          {isAiResponseEnabled && filteredResults.length > 0 && (
+          {isAiResponseEnabled && (
             <GeminiAiSynthesis
               query={data.query}
               results={filteredResults}

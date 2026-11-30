@@ -21,6 +21,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
+    "db:seed": "pnpm --filter @seekr/api exec tsx ../../scripts/seed-corpus.ts",
     "db:studio": "prisma studio"
   },
   "dependencies": {

@@ -126,8 +126,48 @@ export class ResearchService {
       { maxSources: request.maxSources }
     );
 
-    // 3. Handle insufficient context safely
+    // 3. Handle insufficient context: synthesize from general AI knowledge if local corpus has no match
     if (assembled.insufficientContext) {
+      try {
+        const fallbackPrompt = `You are Seekr AI, an intelligent knowledge and research assistant.
+The user asked: "${request.query}".
+Provide a comprehensive, accurate, and direct answer based on your general knowledge.
+Begin your response with:
+"*(Synthesized from AI general knowledge — this topic has not yet been indexed into your local library)*\n\n"`;
+
+        const fallbackResponse = await this.llmProvider.generate({
+          prompt: fallbackPrompt,
+          systemInstruction: 'You are an intelligent knowledge assistant. Answer the user question accurately, helpfully, and clearly with rich markdown structure.',
+          options: { temperature: 0.2 },
+        });
+
+        const latencyMs = Math.round(performance.now() - startTime);
+        const response: ResearchResponse = {
+          id: sessionId,
+          sessionId,
+          query: request.query,
+          answer: fallbackResponse.content || 'I do not have sufficient information to answer this question.',
+          citations: [],
+          sources: [],
+          searchMode,
+          latencyMs,
+          insufficientContext: false,
+          createdAt: new Date().toISOString(),
+        };
+
+        if (options.persist) {
+          await this.persistSession(response, request.userId);
+        }
+
+        researchRequestsTotal.inc({ mode: searchMode, status: 'success' });
+        researchDurationSeconds.observe({ mode: searchMode }, latencyMs / 1000);
+        researchCitationsPerSession.observe(0);
+
+        return response;
+      } catch (fallbackErr) {
+        console.warn('[ResearchService] Fallback LLM generation failed:', fallbackErr);
+      }
+
       const latencyMs = Math.round(performance.now() - startTime);
       const insufficientResponse: ResearchResponse = {
         id: sessionId,
@@ -311,8 +351,66 @@ export class ResearchService {
       { maxSources: request.maxSources }
     );
 
-    // 3. Handle insufficient context safely
+    // 3. Handle insufficient context: stream general AI knowledge if local corpus has no match
     if (assembled.insufficientContext) {
+      try {
+        const fallbackPrompt = `You are Seekr AI, an intelligent knowledge and research assistant.
+The user asked: "${request.query}".
+Provide a comprehensive, accurate, and direct answer based on your general knowledge.
+Begin your response with:
+"*(Synthesized from AI general knowledge — this topic has not yet been indexed into your local library)*\n\n"`;
+
+        let streamedAnswer = '';
+        if (callbacks.onSources) await callbacks.onSources([]);
+
+        const onToken = callbacks.onToken;
+        let streamRes;
+        if (typeof this.llmProvider.generateStream === 'function') {
+          streamRes = await this.llmProvider.generateStream(
+            {
+              prompt: fallbackPrompt,
+              systemInstruction: 'You are an intelligent knowledge assistant. Answer the user question accurately, helpfully, and clearly with rich markdown structure.',
+              options: { temperature: 0.2 },
+            },
+            async (chunk) => {
+              streamedAnswer += chunk.token;
+              if (onToken) await onToken(chunk.token);
+            },
+            signal
+          );
+        } else {
+          streamRes = await this.llmProvider.generate({
+            prompt: fallbackPrompt,
+            systemInstruction: 'You are an intelligent knowledge assistant. Answer the user question accurately, helpfully, and clearly with rich markdown structure.',
+            options: { temperature: 0.2 },
+          });
+          streamedAnswer = streamRes.content;
+          if (onToken) await onToken(streamedAnswer);
+        }
+
+        const latencyMs = Math.round(performance.now() - startTime);
+        const response: ResearchResponse = {
+          id: sessionId,
+          sessionId,
+          query: request.query,
+          answer: streamedAnswer || streamRes.content || 'I do not have sufficient information to answer this question.',
+          citations: [],
+          sources: [],
+          searchMode,
+          latencyMs,
+          insufficientContext: false,
+          createdAt: new Date().toISOString(),
+        };
+
+        if (callbacks.onCitations) await callbacks.onCitations([]);
+        if (callbacks.onComplete) await callbacks.onComplete(response);
+
+        await this.persistSession(response, request.userId);
+        return response;
+      } catch (streamErr) {
+        console.warn('[ResearchService] Fallback streaming LLM failed:', streamErr);
+      }
+
       const latencyMs = Math.round(performance.now() - startTime);
       const insufficientResponse: ResearchResponse = {
         id: sessionId,
