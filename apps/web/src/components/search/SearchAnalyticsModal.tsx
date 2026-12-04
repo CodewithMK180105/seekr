@@ -11,6 +11,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { AnalyticsSkeletonLoader, Spinner, ProgressBar } from '@/components/ui/loaders';
 
 interface SearchAnalyticsModalProps {
   isOpen: boolean;
@@ -99,18 +100,33 @@ export function SearchAnalyticsModal({ isOpen, onClose }: SearchAnalyticsModalPr
               disabled={loading}
               title="Refresh telemetry"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-500' : ''}`} />
+              {loading ? (
+                <Spinner size="sm" label="Refreshing telemetry" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
             </Button>
           </div>
         </DialogHeader>
 
         {/* Content Body */}
-        {!analytics ? (
+        {loading && !analytics ? (
+          <AnalyticsSkeletonLoader />
+        ) : !analytics ? (
           <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-            {loading ? 'Retrieving analytics...' : 'No search analytics available yet.'}
+            No search analytics available yet.
           </div>
         ) : (
           <div className="space-y-6 pt-2">
+            {loading && (
+              <div className="space-y-1.5" role="status" aria-live="polite">
+                <div className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 font-medium">
+                  <Spinner size="xs" label="Refreshing analytics" />
+                  <span>Refreshing analytics...</span>
+                </div>
+                <ProgressBar label="Refreshing analytics" />
+              </div>
+            )}
             {/* KPI Cards Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {/* Card 1: Total Queries */}

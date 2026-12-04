@@ -68,10 +68,12 @@ export interface ResearchSynthesisData {
   answer: string;
   citations: Array<{
     citationId: string;
-    sourceIndex: number;
-    url: string;
-    title: string;
-    textSnippet: string;
+    citationIndex?: number;
+    sourceIndex?: number;
+    url?: string;
+    title?: string;
+    textSnippet?: string;
+    isVerified?: boolean;
   }>;
   sources: ResearchSourceItem[];
   latencyMs: number;

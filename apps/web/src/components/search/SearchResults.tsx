@@ -38,6 +38,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { MarkdownSynthesis } from './MarkdownSynthesis';
+import { Spinner, ProgressBar, SearchPipelineLoader } from '@/components/ui/loaders';
 
 /**
  * High-legibility text component that highlights search query keywords.
@@ -153,15 +154,40 @@ function GeminiAiSynthesis({
     };
   }, [query, results]);
 
-  // Active citations from LLM or top results as fallback (called unconditionally before early return)
+  // Active citations from LLM (preserving exact citationIndex / sourceIndex) or top results as fallback
   const citations = useMemo(() => {
-    if (synthesis?.citations && synthesis.citations.length > 0) {
-      return synthesis.citations.map((c, idx) => ({
-        index: idx + 1,
-        title: c.title || `Source ${idx + 1}`,
-        url: c.url,
-      }));
+    const byIndex = new Map<number, { index: number; title: string; url: string }>();
+
+    if (synthesis?.sources && synthesis.sources.length > 0) {
+      synthesis.sources.forEach((s, idx) => {
+        const index = s.citationIndex || idx + 1;
+        if (s.url) {
+          byIndex.set(index, {
+            index,
+            title: s.title || `Source ${index}`,
+            url: s.url,
+          });
+        }
+      });
     }
+
+    if (synthesis?.citations && synthesis.citations.length > 0) {
+      synthesis.citations.forEach((c, idx) => {
+        const index = c.citationIndex ?? c.sourceIndex ?? idx + 1;
+        if (c.url && !byIndex.has(index)) {
+          byIndex.set(index, {
+            index,
+            title: c.title || `Source ${index}`,
+            url: c.url,
+          });
+        }
+      });
+    }
+
+    if (byIndex.size > 0) {
+      return Array.from(byIndex.values()).sort((a, b) => a.index - b.index);
+    }
+
     return (results || []).slice(0, 3).map((r, idx) => ({
       index: idx + 1,
       title: r.title || `Source ${idx + 1}`,
@@ -176,7 +202,11 @@ function GeminiAiSynthesis({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-blue-600 text-white shadow-sm">
-            <Sparkles className={cn('w-4 h-4', isLoading ? 'animate-spin' : 'animate-pulse')} />
+            {isLoading ? (
+              <Spinner size="xs" label="Synthesizing AI response" className="[--spinner-color:#ffffff] [--track-color:rgba(255,255,255,0.28)]" />
+            ) : (
+              <Sparkles className="w-4 h-4" />
+            )}
           </div>
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
@@ -195,13 +225,17 @@ function GeminiAiSynthesis({
       </div>
 
       {isLoading ? (
-        <div className="space-y-2 py-1">
-          <div className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 font-medium">
-            <Sparkles className="w-3.5 h-3.5 animate-spin" />
+        <div className="space-y-3 py-1" role="status" aria-live="polite">
+          <div className="flex items-center gap-2.5 text-xs text-blue-600 dark:text-blue-400 font-medium">
+            <Spinner size="xs" label="Synthesizing AI answer" />
             <span>Synthesizing verified answer with Gemini AI...</span>
           </div>
-          <div className="h-4 w-3/4 rounded bg-blue-200/50 dark:bg-blue-800/30 animate-pulse" />
-          <div className="h-4 w-5/6 rounded bg-blue-200/40 dark:bg-blue-800/20 animate-pulse" />
+          <ProgressBar label="AI synthesis progress" />
+          <div className="space-y-2 pt-1" aria-hidden="true">
+            <div className="h-4 w-3/4 rounded bg-blue-200/50 dark:bg-blue-800/30 animate-pulse" />
+            <div className="h-4 w-5/6 rounded bg-blue-200/40 dark:bg-blue-800/20 animate-pulse" />
+            <div className="h-4 w-2/3 rounded bg-blue-200/30 dark:bg-blue-800/15 animate-pulse" />
+          </div>
         </div>
       ) : (
         <MarkdownSynthesis
@@ -209,10 +243,11 @@ function GeminiAiSynthesis({
           isTyping={isTyping}
           onJumpToCitation={(rank) => {
             const el = document.getElementById(`result-card-${rank}`);
+            const targetUrl = citations.find((c) => c.index === rank)?.url;
             if (el) {
               onJumpToResult(rank);
-            } else if (citations[rank - 1]?.url) {
-              window.open(citations[rank - 1].url, '_blank', 'noopener,noreferrer');
+            } else if (targetUrl) {
+              window.open(targetUrl, '_blank', 'noopener,noreferrer');
             }
           }}
         />
@@ -249,27 +284,34 @@ function GeminiAiSynthesis({
 interface SearchResultsProps {
   data: SearchResponseData | null;
   isLoading?: boolean;
+  activeQuery?: string;
   onPageChange?: (page: number) => void;
   selectedSourceFilter?: string | null;
   onSelectSourceFilter?: (source: string | null) => void;
   isAiResponseEnabled?: boolean;
   onToggleAiResponse?: (enabled: boolean) => void;
   progressivePhase?: { phase: string; message: string } | null;
+  bookmarkedIds?: Set<string>;
+  onToggleBookmark?: (item: SearchResultItem) => void;
 }
 
 export function SearchResults({
   data,
   isLoading,
+  activeQuery,
   onPageChange,
   selectedSourceFilter = null,
   onSelectSourceFilter,
   isAiResponseEnabled = false,
   onToggleAiResponse,
   progressivePhase = null,
+  bookmarkedIds,
+  onToggleBookmark,
 }: SearchResultsProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
+  const [localStarredIds, setLocalStarredIds] = useState<Set<string>>(new Set());
   const [clickedChunks, setClickedChunks] = useState<Set<string>>(new Set());
+  const starredIds = bookmarkedIds ?? localStarredIds;
 
   // Derive source types and domains with counts from results
   const sourceStats = useMemo(() => {
@@ -315,29 +357,10 @@ export function SearchResults({
 
   if (isLoading) {
     return (
-      <div className="w-full max-w-7xl mx-auto space-y-4 pt-6 animate-pulse">
-        <div className="h-8 w-64 rounded-xl bg-slate-200/70 dark:bg-slate-800/60" />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-3">
-            <div className="h-72 rounded-2xl glass-panel border border-slate-200/80 dark:border-white/10" />
-          </div>
-          <div className="lg:col-span-9 space-y-4">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="p-6 rounded-2xl glass-panel border border-slate-200/80 dark:border-white/10 space-y-3"
-              >
-                <div className="h-5 w-2/3 rounded-lg bg-slate-200/70 dark:bg-slate-800/60" />
-                <div className="h-4 w-1/3 rounded-lg bg-slate-200/50 dark:bg-slate-800/40" />
-                <div className="space-y-2 pt-2">
-                  <div className="h-3.5 w-full rounded bg-slate-200/50 dark:bg-slate-800/40" />
-                  <div className="h-3.5 w-5/6 rounded bg-slate-200/50 dark:bg-slate-800/40" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <SearchPipelineLoader
+        query={activeQuery}
+        phaseMessage={progressivePhase?.message}
+      />
     );
   }
 
@@ -360,11 +383,15 @@ export function SearchResults({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleToggleStar = (id: string) => {
-    setStarredIds((prev) => {
+  const handleToggleStar = (item: SearchResultItem) => {
+    if (onToggleBookmark) {
+      onToggleBookmark(item);
+      return;
+    }
+    setLocalStarredIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(item.chunkId)) next.delete(item.chunkId);
+      else next.add(item.chunkId);
       return next;
     });
   };
@@ -599,14 +626,21 @@ export function SearchResults({
 
           {/* Live Discovery Progressive Status Banner */}
           {progressivePhase && (
-            <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 flex items-center justify-between text-xs animate-in fade-in slide-in-from-top-2 duration-300">
-              <div className="flex items-center gap-2.5">
-                <Sparkles className="w-4 h-4 text-blue-500 animate-spin" />
-                <span className="font-medium">{progressivePhase.message}</span>
+            <div
+              className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 space-y-2 text-xs animate-in fade-in slide-in-from-top-2 duration-300"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <Spinner size="xs" label="Web discovery in progress" />
+                  <span className="font-medium">{progressivePhase.message}</span>
+                </div>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 shrink-0">
+                  Web Discovery Active
+                </span>
               </div>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400">
-                Web Discovery Active
-              </span>
+              <ProgressBar label="Web discovery progress" />
             </div>
           )}
 
@@ -801,7 +835,7 @@ export function SearchResults({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleToggleStar(item.chunkId)}
+                        onClick={() => handleToggleStar(item)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 transition"
                         title={isStarred ? 'Remove bookmark' : 'Bookmark article'}
                       >

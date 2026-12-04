@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Search, X, Loader2, History, BookOpen, ArrowRight, CornerDownLeft, Sparkles } from 'lucide-react';
+import { Search, X, History, BookOpen, ArrowRight, CornerDownLeft } from 'lucide-react';
 import { SearchMode } from '@seekr/types';
 import { fetchSuggestions, SuggestionItem } from '@/lib/api';
 import { SearchModeSelector } from './SearchModeSelector';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Spinner } from '@/components/ui/loaders';
 import { cn } from '@/lib/utils';
 
 interface SearchBoxProps {
@@ -14,6 +14,7 @@ interface SearchBoxProps {
   isLoading?: boolean;
   initialQuery?: string;
   initialMode?: SearchMode;
+  variant?: 'default' | 'dashboard';
 }
 
 const SAMPLE_PROMPTS = [
@@ -29,11 +30,13 @@ export function SearchBox({
   isLoading = false,
   initialQuery = '',
   initialMode = 'HYBRID',
+  variant = 'default',
 }: SearchBoxProps) {
   const [query, setQuery] = useState(initialQuery);
   const [mode, setMode] = useState<SearchMode>(initialMode);
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isFetchingSuggestions, setIsFetchingSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [isFocused, setIsFocused] = useState(false);
 
@@ -46,12 +49,14 @@ export function SearchBox({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Sync state if initialQuery changes
+  // Sync state if initialQuery or initialMode changes
   useEffect(() => {
-    if (initialQuery) {
-      setQuery(initialQuery);
-    }
+    setQuery(initialQuery);
   }, [initialQuery]);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   // Typewriter effect loop when input is empty
   useEffect(() => {
@@ -86,21 +91,31 @@ export function SearchBox({
     if (!query || query.trim().length < 2) {
       setSuggestions([]);
       setShowSuggestions(false);
+      setIsFetchingSuggestions(false);
       return;
     }
 
+    let active = true;
     const timer = setTimeout(async () => {
+      setIsFetchingSuggestions(true);
       try {
         const results = await fetchSuggestions(query, 6);
+        if (!active) return;
         setSuggestions(results);
         setShowSuggestions(results.length > 0 && isFocused);
         setActiveIndex(-1);
       } catch {
+        if (!active) return;
         setSuggestions([]);
+      } finally {
+        if (active) setIsFetchingSuggestions(false);
       }
     }, 150);
 
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [query, isFocused]);
 
   // Click outside listener
@@ -184,11 +199,27 @@ export function SearchBox({
     'Background indexing queue',
   ];
 
+  const isDashboard = variant === 'dashboard';
+
   return (
-    <div className="w-full max-w-3xl mx-auto space-y-4" ref={containerRef}>
+    <div
+      className={cn(
+        'w-full space-y-3',
+        isDashboard ? 'max-w-none' : 'max-w-3xl mx-auto space-y-4'
+      )}
+      ref={containerRef}
+    >
       {/* Mode Filter Selector */}
-      <div className="flex justify-center">
+      <div className={cn('flex flex-wrap items-center justify-between gap-2', !isDashboard && 'justify-center')}>
         <SearchModeSelector mode={mode} onChange={setMode} />
+        {isDashboard && (
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono px-2.5 py-1 rounded-lg glass-pill">
+            <span>Shortcut:</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-white/10 text-slate-700 dark:text-slate-200 font-semibold">
+              Ctrl/⌘ K
+            </kbd>
+          </div>
+        )}
       </div>
 
       {/* Omnibox Container */}
@@ -202,14 +233,20 @@ export function SearchBox({
                 'border-blue-500/60 dark:border-blue-400/50 shadow-glow-blue ring-4 ring-blue-500/10 dark:ring-blue-400/10'
             )}
           >
-            {/* Search / Gemini Glow Icon */}
-            <div className="pl-5 pr-1 text-slate-400 dark:text-slate-500 flex items-center justify-center">
+            {/* Search / Brand Icon / Proper Loader */}
+            <div className="pl-4 sm:pl-5 pr-1 text-slate-400 dark:text-slate-500 flex items-center justify-center">
               {isLoading ? (
-                <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
+                <Spinner size="sm" label="Searching knowledge library" />
+              ) : isFetchingSuggestions ? (
+                <Spinner size="xs" label="Loading suggestions" />
               ) : (
-                <div className="relative">
-                  <Sparkles className="w-5 h-5 text-blue-600 dark:text-blue-400 animate-pulse" />
-                </div>
+                <img
+                  src="/seekr-icon.png"
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="w-6 h-6 object-contain select-none"
+                />
               )}
             </div>
 
@@ -266,10 +303,19 @@ export function SearchBox({
                 type="submit"
                 size="sm"
                 disabled={isLoading || !query.trim()}
-                className="hidden sm:inline-flex gap-1.5 shadow-sm"
+                className="hidden sm:inline-flex gap-1.5 shadow-sm min-w-[88px]"
               >
-                <span>Search</span>
-                <CornerDownLeft className="w-3.5 h-3.5 opacity-75" />
+                {isLoading ? (
+                  <>
+                    <Spinner size="xs" label="Searching" />
+                    <span>Searching</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Search</span>
+                    <CornerDownLeft className="w-3.5 h-3.5 opacity-75" />
+                  </>
+                )}
               </Button>
 
               <Button
@@ -277,8 +323,13 @@ export function SearchBox({
                 size="icon"
                 disabled={isLoading || !query.trim()}
                 className="sm:hidden w-8 h-8 rounded-lg"
+                aria-label="Submit search"
               >
-                <Search className="w-4 h-4" />
+                {isLoading ? (
+                  <Spinner size="xs" label="Searching" />
+                ) : (
+                  <Search className="w-4 h-4" />
+                )}
               </Button>
             </div>
           </div>
@@ -337,9 +388,14 @@ export function SearchBox({
       </div>
 
       {/* Suggested Search Chips */}
-      <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400',
+          !isDashboard && 'justify-center'
+        )}
+      >
         <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-          Try asking:
+          {isDashboard ? 'Quick queries:' : 'Try asking:'}
         </span>
         {popularTopics.map((sample) => (
           <button

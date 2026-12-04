@@ -6,7 +6,9 @@ export const metadata: Metadata = {
   title: 'Seekr — Intelligent Knowledge Search',
   description: 'Fast, verified answers and smart document discovery powered by hybrid search.',
   icons: {
-    icon: '/favicon.ico',
+    icon: '/seekr-icon.png',
+    shortcut: '/seekr-icon.png',
+    apple: '/seekr-icon.png',
   },
 };
 

@@ -12,13 +12,19 @@ export default function NotFound() {
         <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
           The requested page or resource could not be found in the knowledge library.
         </p>
-        <div className="pt-2">
+        <div className="pt-2 flex flex-col sm:flex-row gap-2">
           <Link
             href="/"
-            className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl text-sm transition-colors shadow-sm"
+            className="inline-flex items-center justify-center gap-2 flex-1 py-2.5 px-4 glass-panel hover:bg-white/90 dark:hover:bg-white/15 text-slate-800 dark:text-slate-100 font-medium rounded-xl text-sm transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Search</span>
+            <span>Home</span>
+          </Link>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center justify-center gap-2 flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl text-sm transition-colors shadow-sm"
+          >
+            <span>Open Search</span>
           </Link>
         </div>
       </div>

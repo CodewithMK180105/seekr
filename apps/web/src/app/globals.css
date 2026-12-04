@@ -76,69 +76,186 @@
 @layer components {
   /* Glassmorphism Surface Base */
   .glass-panel {
-    background: rgba(255, 255, 255, 0.7);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.06), 0 1px 2px 0 rgba(0, 0, 0, 0.03);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.48) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow:
+      0 10px 36px -6px rgba(31, 38, 135, 0.08),
+      0 2px 6px 0 rgba(15, 23, 42, 0.04),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
   }
 
   .dark .glass-panel {
-    background: rgba(15, 23, 42, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: linear-gradient(
+      135deg,
+      rgba(15, 23, 42, 0.68) 0%,
+      rgba(15, 23, 42, 0.46) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 12px 40px -6px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+  }
+
+  /* Elevated Frosted Glass Card with Specular Highlight */
+  .glass-card {
+    position: relative;
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.76) 0%,
+      rgba(255, 255, 255, 0.46) 55%,
+      rgba(241, 245, 249, 0.62) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      0 16px 40px -12px rgba(30, 41, 59, 0.1),
+      0 4px 12px -2px rgba(37, 99, 235, 0.05),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+      inset 0 -1px 0 0 rgba(148, 163, 184, 0.12);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    transition:
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.25s ease,
+      box-shadow 0.3s ease,
+      background 0.25s ease;
+  }
+
+  .glass-card:hover {
+    border-color: rgba(59, 130, 246, 0.38);
+    box-shadow:
+      0 22px 48px -12px rgba(37, 99, 235, 0.16),
+      0 6px 16px -4px rgba(15, 23, 42, 0.06),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.96);
+  }
+
+  .dark .glass-card {
+    background: linear-gradient(
+      145deg,
+      rgba(30, 41, 59, 0.56) 0%,
+      rgba(15, 23, 42, 0.44) 55%,
+      rgba(15, 23, 42, 0.64) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow:
+      0 18px 44px -10px rgba(0, 0, 0, 0.6),
+      0 0 24px -8px rgba(59, 130, 246, 0.12),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 0 rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+  }
+
+  .dark .glass-card:hover {
+    border-color: rgba(96, 165, 250, 0.38);
+    box-shadow:
+      0 24px 52px -10px rgba(0, 0, 0, 0.72),
+      0 0 32px -6px rgba(59, 130, 246, 0.28),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.22);
   }
 
   /* Interactive Glass Surface with Hover Glow */
   .glass-panel-interactive {
-    background: rgba(255, 255, 255, 0.7);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.06);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.74) 0%,
+      rgba(255, 255, 255, 0.5) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.74);
+    box-shadow:
+      0 10px 32px -4px rgba(31, 38, 135, 0.07),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .glass-panel-interactive:hover {
-    background: rgba(255, 255, 255, 0.85);
-    border-color: rgba(59, 130, 246, 0.3);
-    box-shadow: 0 14px 40px 0 rgba(31, 38, 135, 0.1), 0 0 20px -3px rgba(59, 130, 246, 0.15);
-    transform: translateY(-1px);
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.88) 0%,
+      rgba(255, 255, 255, 0.68) 100%
+    );
+    border-color: rgba(59, 130, 246, 0.35);
+    box-shadow:
+      0 16px 40px 0 rgba(31, 38, 135, 0.11),
+      0 0 22px -3px rgba(59, 130, 246, 0.18),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+    transform: translateY(-2px);
   }
 
   .dark .glass-panel-interactive {
-    background: rgba(15, 23, 42, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: linear-gradient(
+      145deg,
+      rgba(22, 33, 62, 0.62) 0%,
+      rgba(15, 23, 42, 0.5) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow:
+      0 10px 34px 0 rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .dark .glass-panel-interactive:hover {
-    background: rgba(22, 33, 62, 0.75);
-    border-color: rgba(96, 165, 250, 0.3);
-    box-shadow: 0 14px 40px 0 rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.12), 0 0 25px -4px rgba(59, 130, 246, 0.25);
-    transform: translateY(-1px);
+    background: linear-gradient(
+      145deg,
+      rgba(30, 41, 75, 0.72) 0%,
+      rgba(15, 23, 42, 0.6) 100%
+    );
+    border-color: rgba(96, 165, 250, 0.34);
+    box-shadow:
+      0 16px 42px 0 rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+      0 0 26px -4px rgba(59, 130, 246, 0.28);
+    transform: translateY(-2px);
+  }
+
+  /* Glass Pill / Chip */
+  .glass-pill {
+    background: rgba(255, 255, 255, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.05), inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+  }
+
+  .dark .glass-pill {
+    background: rgba(15, 23, 42, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.35), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
   }
 
   /* Glass Input Container */
   .glass-input {
-    background: rgba(255, 255, 255, 0.8);
-    border: 1px solid rgba(226, 232, 240, 0.9);
-    box-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.04);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      0 8px 28px -4px rgba(15, 23, 42, 0.06),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
   }
 
   .dark .glass-input {
-    background: rgba(15, 23, 42, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.35), inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: rgba(15, 23, 42, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 8px 28px -4px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
   }
 
   /* Ambient Glass Gradient Text */
@@ -152,5 +269,406 @@
     background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 50%, #38bdf8 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
+  }
+}
+
+/* ==========================================================================
+   Accessible Native Loaders (Spinner & Progress Bar)
+   ========================================================================== */
+@property --arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 158deg;
+}
+
+@property --progress-dash-animation {
+  syntax: "*";
+  inherits: false;
+  initial-value: , seekr-progress-dash 2.2s ease-in-out infinite;
+}
+
+/* Hide native browser progress chrome for custom spinner */
+progress.seekr-spinner:indeterminate::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+progress.seekr-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+progress.seekr-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+progress.seekr-spinner:indeterminate::slider-fill {
+  display: none;
+  background: none;
+}
+
+progress.seekr-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --spinner-size: 24px;
+  --spinner-thickness: 2.5px;
+  --spinner-color: #2563eb;
+  --track-color: rgba(148, 163, 184, 0.25);
+  --spinner-duration: 1.2s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: var(--spinner-size);
+  height: var(--spinner-size);
+  border-radius: 50%;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0 solid transparent;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+
+  animation:
+    seekr-progress-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+.dark progress.seekr-spinner:indeterminate {
+  --spinner-color: #60a5fa;
+  --track-color: rgba(148, 163, 184, 0.16);
+}
+
+@supports (background-clip: border-area) {
+  progress.seekr-spinner:indeterminate {
+    background-clip: border-area;
+    border: var(--spinner-thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.seekr-spinner:indeterminate {
+    --clip-boundary: calc(100% - var(--spinner-thickness) * 2);
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--spinner-thickness) - 0.5px),
+      black calc(100% - var(--spinner-thickness))
+    );
+    -webkit-mask-image: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--spinner-thickness) - 0.5px),
+      black calc(100% - var(--spinner-thickness))
+    );
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.seekr-spinner:indeterminate {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.seekr-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+}
+
+@keyframes seekr-progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes seekr-progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 8deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 348deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 368deg;
+  }
+}
+
+/* Styled Native Horizontal Progress Bar */
+progress.seekr-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  --progress-bar-radius: 1e5px;
+  --progress-bar-track: rgba(148, 163, 184, 0.22);
+  --progress-bar-fill: linear-gradient(90deg, #2563eb, #4f46e5, #06b6d4);
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-duration: 1.4s;
+
+  width: 100%;
+  height: 5px;
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-track);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.dark progress.seekr-progress {
+  --progress-bar-track: rgba(255, 255, 255, 0.1);
+  --progress-bar-fill: linear-gradient(90deg, #60a5fa, #818cf8, #22d3ee);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.seekr-progress {
+    --progress-bar-indeterminate-duration: 10s;
+  }
+}
+
+progress.seekr-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.seekr-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+progress.seekr-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.3s ease;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+progress.seekr-progress:indeterminate {
+  --progress-bar-animation: seekr-progress-indeterminate var(--progress-bar-indeterminate-duration) infinite linear;
+}
+
+progress.seekr-progress:dir(rtl):indeterminate {
+  --progress-bar-animation: seekr-progress-indeterminate var(--progress-bar-indeterminate-duration) infinite linear reverse;
+}
+
+@keyframes seekr-progress-indeterminate {
+  from,
+  to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+/* ==========================================================================
+   Scroll-Driven Text & Section Reveal Animations
+   ========================================================================== */
+.scroll-reveal,
+.scroll-reveal-text,
+.scroll-text-sweep {
+  opacity: 1;
+  transform: none;
+}
+
+/* Fallback transition when IntersectionObserver reveals elements in browsers without CSS view() */
+.scroll-reveal-pending {
+  opacity: 0;
+  transform: translateY(22px);
+}
+
+.scroll-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes seekr-reveal-up {
+      from {
+        opacity: 0;
+        transform: translateY(28px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes seekr-text-reveal {
+      from {
+        opacity: 0.15;
+        transform: translateY(20px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes seekr-text-sweep-highlight {
+      from {
+        background-position: 100% 0;
+      }
+      to {
+        background-position: 0% 0;
+      }
+    }
+
+    @keyframes seekr-hero-scroll-drift {
+      from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      to {
+        opacity: 0.35;
+        transform: translateY(-28px) scale(0.97);
+      }
+    }
+
+    .scroll-reveal {
+      animation: seekr-reveal-up auto cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 85%;
+    }
+
+    .scroll-reveal-text {
+      animation: seekr-text-reveal auto cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+
+    .scroll-text-sweep {
+      background-image: linear-gradient(
+        90deg,
+        #0f172a 0%,
+        #2563eb 38%,
+        #0f172a 55%,
+        rgba(148, 163, 184, 0.35) 75%
+      );
+      background-size: 220% 100%;
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: seekr-text-sweep-highlight auto linear both;
+      animation-timeline: view();
+      animation-range: entry 10% cover 45%;
+    }
+
+    .dark .scroll-text-sweep {
+      background-image: linear-gradient(
+        90deg,
+        #f8fafc 0%,
+        #60a5fa 38%,
+        #f8fafc 55%,
+        rgba(148, 163, 184, 0.3) 75%
+      );
+    }
+
+    .scroll-hero-drift {
+      animation: seekr-hero-scroll-drift auto linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0px 360px;
+    }
+  }
+
+  @supports (animation-timeline: scroll()) {
+    @keyframes seekr-scroll-progress {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .scroll-progress-bar {
+      transform-origin: left center;
+      transform: scaleX(0);
+      animation: seekr-scroll-progress auto linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+
+/* ==========================================================================
+   Rainbow-Arch Cards -> Straight Horizontal Line on Scroll
+   ========================================================================== */
+.rainbow-arch-slot {
+  --arch-rotate: 0deg;
+  --arch-y: 0px;
+  --arch-scale: 1;
+  --arch-progress: 0;
+  transform-origin: center center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (min-width: 768px) {
+    .rainbow-cols-3 .rainbow-arch-slot {
+      will-change: transform;
+      transform: translate3d(0, calc(var(--arch-y) * var(--arch-progress)), 0)
+        rotate(calc(var(--arch-rotate) * var(--arch-progress)))
+        scale(calc(1 - (1 - var(--arch-scale)) * var(--arch-progress)));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .rainbow-cols-4 .rainbow-arch-slot {
+      will-change: transform;
+      transform: translate3d(0, calc(var(--arch-y) * var(--arch-progress)), 0)
+        rotate(calc(var(--arch-rotate) * var(--arch-progress)))
+        scale(calc(1 - (1 - var(--arch-scale)) * var(--arch-progress)));
+    }
+  }
+
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes seekr-rainbow-flatten {
+      from {
+        transform: translate3d(0, var(--arch-y), 0)
+          rotate(var(--arch-rotate))
+          scale(var(--arch-scale));
+      }
+      to {
+        transform: translate3d(0, 0px, 0) rotate(0deg) scale(1);
+      }
+    }
+
+    @media (min-width: 768px) {
+      .rainbow-cols-3 .rainbow-arch-slot {
+        animation: seekr-rainbow-flatten auto cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation-timeline: view();
+        animation-range: entry -10% cover 34%;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .rainbow-cols-4 .rainbow-arch-slot {
+        animation: seekr-rainbow-flatten auto cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation-timeline: view();
+        animation-range: entry -10% cover 34%;
+      }
+    }
   }
 }

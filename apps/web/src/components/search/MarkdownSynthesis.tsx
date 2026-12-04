@@ -11,21 +11,41 @@ interface MarkdownSynthesisProps {
 }
 
 /**
- * Parses inline formatting:
- * - **bold text**
- * - `code`
+ * Recursively parses inline markdown formatting:
  * - [1], [2], [1, 2] citations (rendered as clickable badges)
+ * - `code`
+ * - [label](https://...) links
+ * - ***bold italic*** / ___bold italic___
+ * - **bold** / __bold__
+ * - *italic* / _italic_
+ * - ~~strikethrough~~
  */
 function parseInlineContent(
   text: string,
-  onJumpToCitation?: (idx: number) => void
+  onJumpToCitation?: (idx: number) => void,
+  keyPrefix = 'in'
 ): React.ReactNode[] {
-  // Pattern matching citations [1], [1, 2], **bold**, and `code`
-  const tokenRegex = /(\[[\d,\s]+\]|\*\*[^*]+\*\*|`[^`]+`)/g;
-  const parts = text.split(tokenRegex);
+  if (!text) return [];
 
-  return parts.map((part, i) => {
-    if (!part) return null;
+  const tokenRegex =
+    /(\[[\d,\s]+\]|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*\*[^*\n]+?\*\*\*|___[^_\n]+?___|\*\*[^*\n]+?\*\*|__[^_\n]+?__|(?<![*\w])\*(?:[^*\s]|[^*\s][^*\n]*?[^*\s])\*(?!\*)|(?<![_\w])_(?:[^_\s]|[^_\s][^_\n]*?[^_\s])_(?!_)|~~[^~\n]+?~~)/g;
+
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let tokenIdx = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(
+        <React.Fragment key={`${keyPrefix}-t-${tokenIdx++}`}>
+          {text.slice(lastIndex, match.index)}
+        </React.Fragment>
+      );
+    }
+
+    const part = match[0];
+    const k = `${keyPrefix}-${tokenIdx++}`;
 
     // 1. Citation badge [1] or [1, 2]
     const citationMatch = part.match(/^\[([\d,\s]+)\]$/);
@@ -35,11 +55,11 @@ function parseInlineContent(
         .map((n) => parseInt(n.trim(), 10))
         .filter((n) => !isNaN(n));
 
-      return (
-        <span key={`cite-${i}`} className="inline-flex items-center gap-0.5 mx-0.5 align-baseline">
+      nodes.push(
+        <span key={`${k}-cite`} className="inline-flex items-center gap-0.5 mx-0.5 align-baseline">
           {numbers.map((num) => (
             <button
-              key={`num-${num}`}
+              key={`${k}-num-${num}`}
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -53,58 +73,107 @@ function parseInlineContent(
           ))}
         </span>
       );
-    }
-
-    // 2. Bold text **text**
-    if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
-      const inner = part.slice(2, -2);
-      return (
-        <strong key={`bold-${i}`} className="font-semibold text-slate-900 dark:text-slate-100">
-          {inner}
-        </strong>
-      );
-    }
-
-    // 3. Inline code `code`
-    if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
-      const inner = part.slice(1, -1);
-      return (
+    } else if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+      // 2. Inline code `code`
+      nodes.push(
         <code
-          key={`code-${i}`}
-          className="px-1.5 py-0.5 rounded bg-slate-200/60 dark:bg-slate-800 text-xs font-mono text-slate-900 dark:text-slate-200"
+          key={`${k}-code`}
+          className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800/80 text-xs font-mono text-slate-900 dark:text-slate-200"
         >
-          {inner}
+          {part.slice(1, -1)}
         </code>
       );
+    } else if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
+      // 3. Markdown link [label](url)
+      const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (linkMatch) {
+        nodes.push(
+          <a
+            key={`${k}-link`}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 dark:text-blue-400 underline decoration-blue-500/40 underline-offset-2 hover:decoration-blue-500"
+          >
+            {parseInlineContent(linkMatch[1], onJumpToCitation, `${k}-lnk`)}
+          </a>
+        );
+      } else {
+        nodes.push(<React.Fragment key={`${k}-raw`}>{part}</React.Fragment>);
+      }
+    } else if (
+      (part.startsWith('***') && part.endsWith('***') && part.length >= 7) ||
+      (part.startsWith('___') && part.endsWith('___') && part.length >= 7)
+    ) {
+      // 4. Bold + Italic ***text***
+      nodes.push(
+        <strong key={`${k}-bi`} className="font-semibold italic text-slate-900 dark:text-slate-100">
+          {parseInlineContent(part.slice(3, -3), onJumpToCitation, `${k}-bi`)}
+        </strong>
+      );
+    } else if (
+      (part.startsWith('**') && part.endsWith('**') && part.length >= 5) ||
+      (part.startsWith('__') && part.endsWith('__') && part.length >= 5)
+    ) {
+      // 5. Bold **text**
+      nodes.push(
+        <strong key={`${k}-b`} className="font-semibold text-slate-900 dark:text-slate-100">
+          {parseInlineContent(part.slice(2, -2), onJumpToCitation, `${k}-b`)}
+        </strong>
+      );
+    } else if (
+      (part.startsWith('*') && part.endsWith('*') && part.length >= 3) ||
+      (part.startsWith('_') && part.endsWith('_') && part.length >= 3)
+    ) {
+      // 6. Italic *text* or _text_
+      nodes.push(
+        <em key={`${k}-i`} className="italic text-slate-900 dark:text-slate-100">
+          {parseInlineContent(part.slice(1, -1), onJumpToCitation, `${k}-i`)}
+        </em>
+      );
+    } else if (part.startsWith('~~') && part.endsWith('~~') && part.length >= 5) {
+      // 7. Strikethrough ~~text~~
+      nodes.push(
+        <del key={`${k}-del`} className="line-through opacity-75">
+          {parseInlineContent(part.slice(2, -2), onJumpToCitation, `${k}-del`)}
+        </del>
+      );
+    } else {
+      nodes.push(<React.Fragment key={`${k}-other`}>{part}</React.Fragment>);
     }
 
-    // 4. Plain text
-    return <span key={`text-${i}`}>{part}</span>;
-  });
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(
+      <React.Fragment key={`${keyPrefix}-tail`}>{text.slice(lastIndex)}</React.Fragment>
+    );
+  }
+
+  return nodes;
 }
 
 /**
- * Normalizes text so that run-on markdown bullets and bold headers are separated onto new lines.
- * Handles cases like: "details about CleverTap: * **Overview:** ... * **Leadership:** ..."
+ * Normalizes markdown text:
+ * - Converts run-on inline bullets onto separate lines
+ * - Removes extra whitespace before punctuation following citation brackets (e.g., "[1] ." -> "[1].")
+ * - Preserves paragraphs and line breaks
  */
 function normalizeMarkdownText(raw: string): string {
   if (!raw) return '';
 
-  return (
-    raw
-      // Normalize inline bullet lists like: "something: * **Overview:**" or ". * **Title:**"
-      .replace(/([.:!?])\s*\*\s+(?=\*\*|[A-Z])/g, '$1\n\n* ')
-      // Normalize inline list items: " [1]. * " -> " [1].\n\n* "
-      .replace(/\]\s*\.\s*\*\s+/g, '].\n\n* ')
-      // Normalize multi-newlines
-      .replace(/\r\n/g, '\n')
-      .trim()
-  );
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(/(\[\d+(?:,\s*\d+)*\])\s+([.,;:!?])/g, '$1$2')
+    .replace(/([.:!?])\s*\*\s+(?=\*\*|[A-Z])/g, '$1\n\n* ')
+    .replace(/\]\s*\.\s*\*\s+/g, '].\n\n* ')
+    .trim();
 }
 
 /**
  * Rich typography renderer for Gemini AI Research Synthesis output.
- * Renders paragraphs, bullet lists, bold category headers, and interactive citation badges.
+ * Renders headings, paragraphs, ordered/unordered lists, blockquotes, bold/italic text, and citation badges.
  */
 export function MarkdownSynthesis({
   content,
@@ -131,24 +200,39 @@ export function MarkdownSynthesis({
       {blocks.map((block, bIdx) => {
         const trimmed = block.trim();
 
-        // 1. Heading ### or ##
-        if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
-          const headingText = trimmed.replace(/^#{2,3}\s+/, '');
+        // 1. Heading #, ##, ###, ####
+        const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (headingMatch) {
           return (
             <h4
               key={`h-${bIdx}`}
-              className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100 pt-2 pb-0.5 border-b border-slate-200/50 dark:border-white/5"
+              className="text-xs sm:text-sm font-bold tracking-wide text-slate-900 dark:text-slate-100 pt-2 pb-1 border-b border-slate-200/50 dark:border-white/10"
             >
-              {parseInlineContent(headingText, onJumpToCitation)}
+              {parseInlineContent(headingMatch[2], onJumpToCitation, `h-${bIdx}`)}
             </h4>
           );
         }
 
-        // 2. Check if block contains lines of list items (* or -)
-        const lines = trimmed.split(/\n/);
-        const isListBlock = lines.some((l) => /^\s*[\*\-•]\s+/.test(l));
+        // 2. Blockquote > ...
+        if (trimmed.startsWith('> ')) {
+          const quoteText = trimmed
+            .split('\n')
+            .map((l) => l.replace(/^>\s?/, ''))
+            .join(' ');
+          return (
+            <blockquote
+              key={`q-${bIdx}`}
+              className="pl-3.5 py-1 border-l-2 border-blue-500/50 text-xs sm:text-sm italic text-slate-700 dark:text-slate-300"
+            >
+              {parseInlineContent(quoteText, onJumpToCitation, `q-${bIdx}`)}
+            </blockquote>
+          );
+        }
 
-        if (isListBlock) {
+        const lines = trimmed.split(/\n/);
+
+        // 3. Unordered list (*, -, •)
+        if (lines.some((l) => /^\s*[\*\-•]\s+/.test(l))) {
           return (
             <ul key={`ul-${bIdx}`} className="space-y-1.5 pl-1 my-1.5">
               {lines.map((line, lIdx) => {
@@ -160,16 +244,15 @@ export function MarkdownSynthesis({
                     <li key={`li-${lIdx}`} className="flex items-start gap-2.5 text-xs sm:text-sm">
                       <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-2 shrink-0" />
                       <div className="leading-relaxed text-slate-800 dark:text-slate-200">
-                        {parseInlineContent(bulletMatch[1], onJumpToCitation)}
+                        {parseInlineContent(bulletMatch[1], onJumpToCitation, `li-${bIdx}-${lIdx}`)}
                       </div>
                     </li>
                   );
                 }
 
-                // If non-bullet line inside list block, render as sub-text
                 return (
                   <p key={`lp-${lIdx}`} className="text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                    {parseInlineContent(lineTrimmed, onJumpToCitation)}
+                    {parseInlineContent(lineTrimmed, onJumpToCitation, `lp-${bIdx}-${lIdx}`)}
                   </p>
                 );
               })}
@@ -177,10 +260,41 @@ export function MarkdownSynthesis({
           );
         }
 
-        // 3. Regular paragraph
+        // 4. Ordered list (1., 2., ...)
+        if (lines.some((l) => /^\s*\d+\.\s+/.test(l))) {
+          return (
+            <ol key={`ol-${bIdx}`} className="space-y-1.5 pl-1 my-1.5">
+              {lines.map((line, lIdx) => {
+                const lineTrimmed = line.trim();
+                const numMatch = lineTrimmed.match(/^(\d+)\.\s+(.*)$/);
+                if (numMatch) {
+                  return (
+                    <li key={`oli-${lIdx}`} className="flex items-start gap-2.5 text-xs sm:text-sm">
+                      <span className="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400 mt-0.5 shrink-0">
+                        {numMatch[1]}.
+                      </span>
+                      <div className="leading-relaxed text-slate-800 dark:text-slate-200">
+                        {parseInlineContent(numMatch[2], onJumpToCitation, `oli-${bIdx}-${lIdx}`)}
+                      </div>
+                    </li>
+                  );
+                }
+
+                return (
+                  <p key={`olp-${lIdx}`} className="text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                    {parseInlineContent(lineTrimmed, onJumpToCitation, `olp-${bIdx}-${lIdx}`)}
+                  </p>
+                );
+              })}
+            </ol>
+          );
+        }
+
+        // 5. Regular paragraph (join single newlines cleanly)
+        const paragraphText = lines.map((l) => l.trim()).join(' ');
         return (
           <p key={`p-${bIdx}`} className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-            {parseInlineContent(trimmed, onJumpToCitation)}
+            {parseInlineContent(paragraphText, onJumpToCitation, `p-${bIdx}`)}
           </p>
         );
       })}
