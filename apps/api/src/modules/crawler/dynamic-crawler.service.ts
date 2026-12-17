@@ -48,42 +48,47 @@ export class DynamicCrawlerService {
     );
 
     // 2. Crawl and index each discovered URL with controlled concurrency
-    let indexedAny = false;
+    const indexedDocIds = new Set<string>();
     for (let i = 0; i < discovered.length; i++) {
       const target = discovered[i];
       try {
         const docId = await this.crawlAndIndexUrl(target.url, rawQuery, options);
         if (docId) {
-          indexedAny = true;
+          indexedDocIds.add(docId);
         }
       } catch (err: any) {
         console.warn(`[DynamicCrawler] Failed crawling ${target.url}:`, err?.message || err);
       }
     }
 
-    if (!indexedAny) {
+    if (indexedDocIds.size === 0) {
       console.log(`[DynamicCrawler] No documents satisfied ingestion eligibility for "${rawQuery}"`);
       return [];
     }
 
-    // 3. Search freshly indexed documents using vector retrieval with keyword fallback
+    // 3. Search freshly indexed documents using vector + keyword retrieval
     const vectorRetriever = new VectorRetrieverService();
     const keywordRetriever = new KeywordRetrieverService();
-    let rankedCandidates: RankedSearchResult[] = [];
+    let vectorCandidates: RankedSearchResult[] = [];
+    let keywordCandidates: RankedSearchResult[] = [];
 
     try {
-      rankedCandidates = await vectorRetriever.search(rawQuery, 20);
+      vectorCandidates = await vectorRetriever.search(rawQuery, 20);
     } catch {
       // Vector retrieval failed or quota degraded
     }
 
-    if (rankedCandidates.length === 0) {
+    const vectorHasFreshDoc = vectorCandidates.some((c) => indexedDocIds.has(c.documentId));
+    if (vectorCandidates.length === 0 || !vectorHasFreshDoc) {
       try {
-        rankedCandidates = await keywordRetriever.search(rawQuery, 20);
+        keywordCandidates = await keywordRetriever.search(rawQuery, 20);
       } catch (kwErr) {
         console.warn('[DynamicCrawler] Post-crawl keyword search failed:', kwErr);
       }
     }
+
+    // Prioritize freshly crawled documents alongside top vector hits
+    const rankedCandidates = [...vectorCandidates, ...keywordCandidates];
 
     // 4. Deduplicate at Document Level (so 1 document does not dominate results)
     const seenDocIds = new Set<string>();
@@ -91,6 +96,8 @@ export class DynamicCrawlerService {
 
     for (const r of rankedCandidates) {
       if (seenDocIds.has(r.documentId)) continue;
+      // Only include freshly indexed documents or high-scoring vector matches
+      if (!indexedDocIds.has(r.documentId) && r.source === 'keyword') continue;
       seenDocIds.add(r.documentId);
 
       deduplicated.push({
@@ -100,12 +107,12 @@ export class DynamicCrawlerService {
         title: r.title,
         url: r.url,
         content: r.content,
-        score: r.score,
+        score: r.source === 'keyword' && indexedDocIds.has(r.documentId) ? Math.max(0.75, r.score) : r.score,
         rank: deduplicated.length + 1,
         sourceType: r.sourceType,
-        keywordRank: null,
-        vectorRank: r.rank,
-        matchedBy: { keyword: false, vector: true },
+        keywordRank: r.source === 'keyword' ? r.rank : null,
+        vectorRank: r.source === 'vector' ? r.rank : null,
+        matchedBy: { keyword: r.source === 'keyword', vector: r.source === 'vector' },
       });
 
       if (deduplicated.length >= 10) break;
@@ -231,7 +238,10 @@ export class DynamicCrawlerService {
       }
       const keywordRatio = targetKeywords.length > 0 ? matchedCount / targetKeywords.length : 1.0;
 
-      if (!hasEntityMatch && keywordRatio < 0.35 && targetKeywords.length > 0) {
+      if (
+        (!hasEntityMatch && keywordRatio < 0.5 && targetKeywords.length > 0) ||
+        (targetKeywords.length >= 3 && matchedCount < 2)
+      ) {
         console.log(
           `[DynamicCrawler] Content rejected (failed query relevance check: only ${matchedCount}/${targetKeywords.length} terms matched for "${query}"): ${safeUrl}`
         );

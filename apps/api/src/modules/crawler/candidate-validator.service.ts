@@ -80,11 +80,56 @@ export class CandidateValidatorService {
     const queryKeywords = parsed.coreKeywords;
     const entityCandidate = parsed.entityCandidate?.toLowerCase();
 
+    const containsTerm = (text: string, term: string): boolean => {
+      if (!text || !term) return false;
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (term.length <= 5 && /^[a-z0-9]+$/.test(term)) {
+        return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text);
+      }
+      return text.includes(term);
+    };
+
+    // 1b. Guard against partial multi-word proper-noun entity false positives (e.g. "VIRAT" or "Virat Singh" for "Virat Kohli")
+    const rawEntityCandidate = parsed.entityCandidate?.trim();
+    const isProperMultiWordEntity = Boolean(
+      rawEntityCandidate && /^[A-Z][a-z0-9]+(?:\s+[A-Z][a-z0-9]+)+$/.test(rawEntityCandidate)
+    );
+    if (isProperMultiWordEntity && entityCandidate && (parsed.category === 'FACTUAL' || parsed.category === 'AMBIGUOUS_SHORT')) {
+      const entityWords = entityCandidate.split(/\s+/).filter((w) => w.length >= 2);
+      if (entityWords.length >= 2) {
+        const combinedCand = `${title} ${snippet}`;
+        const matchedEntityWords = entityWords.filter((w) => containsTerm(combinedCand, w));
+        if (matchedEntityWords.length > 0 && matchedEntityWords.length < entityWords.length) {
+          return {
+            valid: false,
+            score: 0,
+            reason: `REJECT_PARTIAL_ENTITY_MISMATCH: Only matched ${matchedEntityWords.join(', ')} of "${entityCandidate}"`,
+            matchedTokens: matchedEntityWords,
+          };
+        }
+      }
+    }
+
+    // 1c. Guard against year mismatch when query explicitly specifies a year (e.g. "IPL in 2026")
+    const yearTokens = queryKeywords.filter((kw) => /^(19|20)\d{2}$/.test(kw));
+    if (yearTokens.length > 0) {
+      const combinedCand = `${title} ${snippet} ${lowerUrl}`;
+      const hasYear = yearTokens.some((yr) => containsTerm(combinedCand, yr));
+      if (!hasYear) {
+        return {
+          valid: false,
+          score: 0,
+          reason: `REJECT_YEAR_MISMATCH: Missing requested year ${yearTokens.join(', ')}`,
+          matchedTokens: [],
+        };
+      }
+    }
+
     // 2. Exact or Primary Entity Matching (e.g. "Paris", "Virat Kohli", "BullMQ")
     let entityMatchScore = 0;
     if (entityCandidate && entityCandidate.length >= 2) {
       const entityEncoded = encodeURIComponent(entityCandidate.replace(/\s+/g, '_')).toLowerCase();
-      const inTitle = title.includes(entityCandidate);
+      const inTitle = containsTerm(title, entityCandidate);
       const inUrl = lowerUrl.includes(entityCandidate) || lowerUrl.includes(entityEncoded);
 
       if (inTitle && inUrl) {
@@ -93,19 +138,33 @@ export class CandidateValidatorService {
         entityMatchScore = 0.85;
       } else if (inUrl) {
         entityMatchScore = 0.70;
-      } else if (snippet.includes(entityCandidate)) {
+      } else if (containsTerm(snippet, entityCandidate)) {
         entityMatchScore = 0.50;
       }
 
       // Strong entity match on title or URL immediately validates with high confidence
-      if (entityMatchScore >= 0.70) {
+      // (unless query also requires additional qualifiers like 'ceo' or '2026' that don't match at all)
+      const nonEntityQualifiers = queryKeywords.filter(
+        (kw) => !entityCandidate.includes(kw) && !['who', 'what', 'won', 'win', 'details', 'company'].includes(kw)
+      );
+      const matchedQualifiers = nonEntityQualifiers.filter((kw) =>
+        containsTerm(`${title} ${snippet}`, kw)
+      );
+      const missingCriticalQualifiers =
+        nonEntityQualifiers.length > 0 && matchedQualifiers.length === 0 && snippet.length > 40;
+
+      if (entityMatchScore >= 0.70 && !missingCriticalQualifiers) {
+        const matchedKws = queryKeywords.filter(
+          (kw) => containsTerm(title, kw) || containsTerm(snippet, kw) || lowerUrl.includes(kw)
+        );
+        const allMatched = Array.from(new Set([entityCandidate, ...matchedKws]));
         return {
           valid: true,
           score: Math.max(0.85, entityMatchScore),
-          matchedTokens: [entityCandidate],
+          matchedTokens: allMatched,
           signals: {
             titleRelevance: inTitle ? 1.0 : 0.5,
-            snippetRelevance: snippet.includes(entityCandidate) ? 0.8 : 0.2,
+            snippetRelevance: containsTerm(snippet, entityCandidate) ? 0.8 : 0.2,
             entityMatch: entityMatchScore,
             providerRankScore: Math.max(0.1, 1 - (candidate.rank - 1) * 0.15),
             semanticQuality: 0.9,
@@ -121,8 +180,8 @@ export class CandidateValidatorService {
     let urlMatches = 0;
 
     for (const kw of queryKeywords) {
-      const inTitle = title.includes(kw);
-      const inSnippet = snippet.includes(kw);
+      const inTitle = containsTerm(title, kw);
+      const inSnippet = containsTerm(snippet, kw);
       const inUrl = lowerUrl.includes(kw);
 
       if (inTitle || inSnippet || inUrl) {

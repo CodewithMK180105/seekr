@@ -102,9 +102,20 @@ export class SearchSufficiencyService {
     }
     const isDiverse = domains.size >= Math.min(2, uniqueCount);
 
+    // Check whether at least one top local result matches the query's entity or subject in its title
+    const hasStrongTitleMatch = this.hasTitleSubjectMatch(results.slice(0, 3), parsedQuery);
+    const hasSpecificTarget =
+      Boolean(parsedQuery.entityCandidate) ||
+      parsedQuery.coreKeywords.some((kw) => /^(19|20)\d{2}$/.test(kw));
+
     // 4. Sufficient condition:
-    // If we have >= minSufficientResults AND top score is high confidence, local index is sufficient!
-    if (uniqueCount >= this.minSufficientResults && topScore >= this.highConfidenceThreshold) {
+    // If we have >= minSufficientResults, top score is high confidence, and title relevance is present
+    // (or query is conceptual), local index is sufficient!
+    if (
+      uniqueCount >= this.minSufficientResults &&
+      topScore >= this.highConfidenceThreshold &&
+      (hasStrongTitleMatch || !hasSpecificTarget || parsedQuery.category === 'CONCEPTUAL')
+    ) {
       return {
         action: 'SUFFICIENT_RETURN_LOCAL',
         reason: `Local index satisfies sufficiency (${uniqueCount} documents, top score: ${topScore.toFixed(2)})`,
@@ -118,8 +129,8 @@ export class SearchSufficiencyService {
 
     // 5. Special Factual Entity check:
     // For direct factual or biographical queries ("Who is Virat Kohli?"), 1 highly confident
-    // authoritative document (score >= 0.85) is fully sufficient.
-    if (parsedQuery.category === 'FACTUAL' && topScore >= 0.85 && uniqueCount >= 1) {
+    // authoritative document (score >= 0.85) WITH matching title is fully sufficient.
+    if (parsedQuery.category === 'FACTUAL' && topScore >= 0.85 && uniqueCount >= 1 && hasStrongTitleMatch) {
       return {
         action: 'SUFFICIENT_RETURN_LOCAL',
         reason: `High confidence factual match satisfied (${results[0].title})`,
@@ -128,6 +139,27 @@ export class SearchSufficiencyService {
         averageScore: avgScore,
         isDiverse: true,
         targetDiscoveryCount: 0,
+      };
+    }
+
+    // 5b. Specific Factual / Technical / Entity check:
+    // If the user is asking about a specific named entity or year (e.g. "Who won the IPL in 2026",
+    // "Who is Donald Trump", "CEO of Apple") and NONE of the top local results match it in their title,
+    // trigger web discovery to fetch the primary authoritative page rather than relying solely on passing mentions.
+    if (
+      hasSpecificTarget &&
+      !hasStrongTitleMatch &&
+      parsedQuery.category !== 'CONCEPTUAL' &&
+      parsedQuery.category !== 'TROUBLESHOOTING'
+    ) {
+      return {
+        action: 'TRIGGER_WEB_DISCOVERY',
+        reason: 'No local document title matches primary query subject or year',
+        uniqueCount,
+        topScore,
+        averageScore: avgScore,
+        isDiverse,
+        targetDiscoveryCount: this.maxDiscoveryPages,
       };
     }
 
@@ -153,7 +185,7 @@ export class SearchSufficiencyService {
     }
 
     // 7. Marginal score check
-    if (topScore < this.marginalScoreFloor && uniqueCount < this.minSufficientResults) {
+    if (topScore < this.marginalScoreFloor && (uniqueCount < this.minSufficientResults || !hasStrongTitleMatch)) {
       return {
         action: 'TRIGGER_WEB_DISCOVERY',
         reason: `Local results are marginal (top score ${topScore.toFixed(2)} < ${this.marginalScoreFloor})`,
@@ -175,6 +207,51 @@ export class SearchSufficiencyService {
       isDiverse,
       targetDiscoveryCount: 0,
     };
+  }
+
+  private hasTitleSubjectMatch(results: SearchResultItem[], parsedQuery: ParsedQuery): boolean {
+    if (results.length === 0) return false;
+
+    const entity = parsedQuery.entityCandidate?.toLowerCase().trim();
+    const yearTokens = parsedQuery.coreKeywords.filter((kw) => /^(19|20)\d{2}$/.test(kw));
+    const filler = new Set([
+      'who', 'what', 'when', 'where', 'why', 'how', 'is', 'are', 'was', 'were',
+      'won', 'win', 'details', 'company', 'about', 'info', 'information',
+      'ceo', 'cto', 'cfo', 'founder', 'president', 'minister', 'capital', 'winner',
+    ]);
+    const subjectTerms = parsedQuery.coreKeywords.filter((kw) => !filler.has(kw));
+    const termsToCheck = subjectTerms.length > 0 ? subjectTerms : parsedQuery.coreKeywords;
+
+    const containsTerm = (text: string, term: string): boolean => {
+      if (!text || !term) return false;
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (term.length <= 5 && /^[a-z0-9]+$/.test(term)) {
+        return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text);
+      }
+      return text.includes(term);
+    };
+
+    for (const item of results) {
+      const lowerTitle = (item.title || '').toLowerCase();
+      if (!lowerTitle) continue;
+
+      // If query specifies a year (e.g. 2026), title must match the year (or at least 2 subject terms if non-dated article)
+      const hasYearInTitle = yearTokens.length === 0 || yearTokens.some((yr) => containsTerm(lowerTitle, yr));
+      if (!hasYearInTitle) continue;
+
+      if (entity && entity.length >= 2 && containsTerm(lowerTitle, entity)) {
+        return true;
+      }
+
+      if (termsToCheck.length > 0) {
+        const matched = termsToCheck.filter((t) => containsTerm(lowerTitle, t)).length;
+        if (matched / termsToCheck.length >= 0.5) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   private computeAverageScore(results: SearchResultItem[]): number {

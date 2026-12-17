@@ -87,7 +87,15 @@ export class WebDiscoveryService {
 
     // Sort by relevance score descending
     discovered.sort((a, b) => b.relevanceScore - a.relevanceScore);
-    return discovered.slice(0, maxUrls);
+
+    // If high-confidence candidates (>= 0.75) were found, prune marginal noise (< 0.45)
+    // so we don't pollute the local corpus with tangentially related pages.
+    const hasHighConfidence = discovered.some((d) => d.relevanceScore >= 0.75);
+    const filtered = hasHighConfidence
+      ? discovered.filter((d) => d.relevanceScore >= 0.45)
+      : discovered;
+
+    return filtered.slice(0, maxUrls);
   }
 }
 

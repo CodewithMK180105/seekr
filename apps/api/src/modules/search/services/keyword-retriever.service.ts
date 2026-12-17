@@ -71,10 +71,13 @@ export class KeywordRetrieverService implements Retriever {
     const startTime = performance.now();
     try {
       const parsed = queryUnderstandingService.parseQuery(cleanQuery);
-      const entityTerm = parsed.entityCandidate || parsed.coreKeywords.slice(0, 3).join(' ') || cleanQuery;
+      const hasQuotedPhrase = cleanQuery.includes('"');
+      const entityTerm = !hasQuotedPhrase && parsed.entityCandidate ? parsed.entityCandidate : '';
+      const keywordsTerm = !hasQuotedPhrase && parsed.coreKeywords.length > 0 ? parsed.coreKeywords.join(' ') : '';
 
       // 4. Execute parameterized SQL query
-      // Combines strict websearch query with entity-focused title and content matching.
+      // Uses strict full-query matching across title+content, core keyword matching,
+      // and title-only matching for validated named entities (avoiding noisy single-word body hits).
       const rows = await this.db.$queryRaw<RawKeywordRow[]>`
         WITH parsed_query AS (
           SELECT
@@ -83,6 +86,7 @@ export class KeywordRetrieverService implements Retriever {
                 THEN websearch_to_tsquery('english', ${cleanQuery})
               ELSE plainto_tsquery('english', ${cleanQuery})
             END AS tsq,
+            plainto_tsquery('english', ${keywordsTerm}) AS keywords_tsq,
             plainto_tsquery('english', ${entityTerm}) AS entity_tsq
         )
         SELECT
@@ -94,9 +98,9 @@ export class KeywordRetrieverService implements Retriever {
           d.url,
           s.source_type::text AS "sourceType",
           (
-            ts_rank_cd(dc.search_vector, pq.tsq) * 1.5 +
-            ts_rank_cd(dc.search_vector, pq.entity_tsq) +
-            ts_rank_cd(to_tsvector('english', d.title), pq.entity_tsq) * 2.0
+            ts_rank_cd(dc.search_vector, pq.tsq) * 2.0 +
+            ts_rank_cd(to_tsvector('english', d.title) || dc.search_vector, pq.keywords_tsq) * 1.2 +
+            ts_rank_cd(to_tsvector('english', d.title), pq.entity_tsq) * 2.5
           ) AS score
         FROM document_chunks dc
         JOIN documents d ON d.id = dc.document_id
@@ -104,7 +108,7 @@ export class KeywordRetrieverService implements Retriever {
         CROSS JOIN parsed_query pq
         WHERE (
           (pq.tsq != ''::tsquery AND dc.search_vector @@ pq.tsq)
-          OR (pq.entity_tsq != ''::tsquery AND dc.search_vector @@ pq.entity_tsq)
+          OR (pq.keywords_tsq != ''::tsquery AND (to_tsvector('english', d.title) || dc.search_vector) @@ pq.keywords_tsq)
           OR (pq.entity_tsq != ''::tsquery AND to_tsvector('english', d.title) @@ pq.entity_tsq)
         )
         AND (${targetSourceId}::uuid IS NULL OR d.source_id = ${targetSourceId}::uuid)

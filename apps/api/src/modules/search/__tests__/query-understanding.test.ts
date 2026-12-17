@@ -70,4 +70,19 @@ describe('QueryUnderstandingService Unit Tests', () => {
     const q2 = queryUnderstandingService.parseQuery('What is the theory of general relativity?');
     expect(q2.requiresFreshness).toBe(false);
   });
+
+  it('9. extracts accurate entity candidates without interrogative or role prefix pollution', () => {
+    const q1 = queryUnderstandingService.parseQuery('Who won the IPL in 2026');
+    expect(q1.category).toBe('FACTUAL');
+    expect(q1.entityCandidate).toBe('IPL');
+    expect(q1.entityCandidate).not.toBe('Who won the');
+
+    const q2 = queryUnderstandingService.parseQuery('Who is CEO of Apple');
+    expect(q2.category).toBe('FACTUAL');
+    expect(q2.entityCandidate).toBe('Apple');
+
+    const q3 = queryUnderstandingService.parseQuery('Who is Donald Trump');
+    expect(q3.category).toBe('FACTUAL');
+    expect(q3.entityCandidate).toBe('Donald Trump');
+  });
 });

@@ -258,24 +258,70 @@ export class QueryUnderstandingService {
     const stripped = cleanedQuery.replace(/^(the|a|an)\s+/i, '').trim();
     if (!stripped) return undefined;
 
-    // Detect proper multi-word capitalized entities anywhere in the query (e.g. "Industrial Revolution", "Great Wall")
-    const properNounPhraseMatch = stripped.match(/\b([A-Z][a-z0-9]+(?:\s+[A-Z][a-z0-9]+)+)\b/);
+    // 1. Role/attribute-of-entity pattern: e.g. "CEO of Apple", "founder of SpaceX", "winner of IPL 2026"
+    const roleOfEntityMatch = stripped.match(
+      /^(?:the\s+)?(?:ceo|cto|cfo|coo|founder|co-founder|owner|president|prime\s+minister|chairman|chairperson|director|head|leader|capital|population|currency|winner|author|creator)\s+(?:of|for)\s+(?:the\s+)?(.+)$/i
+    );
+    if (roleOfEntityMatch && roleOfEntityMatch[1]) {
+      const target = roleOfEntityMatch[1].trim();
+      if (target.length >= 2) {
+        return target;
+      }
+    }
+
+    // 2. Strip leading question words/interrogative verbs if still present
+    // e.g. "Who won the IPL in 2026" -> "IPL in 2026"
+    const withoutInterrogative = stripped
+      .replace(
+        /^(?:who|what|which|when|where|why|how)\s+(?:is|are|was|were|did|does|do|has|have|had|can|could|will|would|won|founded|created|invented|built|made|owns|leads|runs|directed|wrote|discovered)?\s*(?:the|a|an)?\s*/i,
+        ''
+      )
+      .trim();
+
+    const searchSpace = withoutInterrogative || stripped;
+
+    // 3. Detect proper multi-word capitalized entities or acronym phrases anywhere in the query
+    // e.g. "Donald Trump", "Industrial Revolution", "Great Wall", "TATA IPL"
+    const properNounPhraseMatch = searchSpace.match(
+      /\b((?:[A-Z][a-z0-9]+|[A-Z]{2,}[0-9]*)(?:\s+(?:[A-Z][a-z0-9]+|[A-Z]{2,}[0-9]*))+)\b/
+    );
     if (properNounPhraseMatch) {
       return properNounPhraseMatch[1];
     }
 
-    // Detect mid-sentence single proper nouns (e.g. "... Perseverance rover ...")
-    const midSentenceProperNoun = stripped.match(/(?<=\s)\b([A-Z][a-z0-9]{2,})\b/);
-    if (midSentenceProperNoun) {
-      return midSentenceProperNoun[1];
+    // 4. Detect single proper noun or all-caps acronym (e.g. "Quantiphi", "IPL", "Redis", "PostgreSQL")
+    const properMatches = searchSpace.match(/\b([A-Z][a-zA-Z0-9]{1,}|[A-Z]{2,}[0-9]*)\b/g);
+    if (properMatches) {
+      const genericSentenceStarters = new Set([
+        'ceo', 'cto', 'cfo', 'coo', 'company', 'details', 'info', 'information',
+        'history', 'overview', 'introduction', 'guide', 'tutorial', 'list',
+        'difference', 'comparison', 'best', 'top', 'latest', 'modern',
+      ]);
+      const wordCount = searchSpace.split(/\s+/).length;
+      for (const candidate of properMatches) {
+        const lower = candidate.toLowerCase();
+        if (COMMON_STOP_WORDS.has(lower) || candidate.length < 2) continue;
+        // Skip generic nouns like "History" when they merely capitalize the start of a multi-word phrase
+        const isFirstWord = searchSpace.startsWith(candidate);
+        if (isFirstWord && wordCount >= 3 && genericSentenceStarters.has(lower)) {
+          continue;
+        }
+        if (!genericSentenceStarters.has(lower) || wordCount <= 2) {
+          return candidate;
+        }
+      }
     }
 
-    // Direct capitalized multi-word phrases or single subject
-    const words = stripped.split(/\s+/);
-    if (words.length <= 4) {
-      return stripped;
+    // 5. Fallback for short, non-interrogative phrases (e.g. "paris", "clevertap", "vector similarity")
+    const startsWithQuestion = /^(?:who|what|which|when|where|why|how)\b/i.test(stripped);
+    if (!startsWithQuestion) {
+      const words = searchSpace.split(/\s+/);
+      if (words.length <= 4) {
+        return searchSpace;
+      }
     }
-    return words.slice(0, 3).join(' ');
+
+    return undefined;
   }
 
   private classifyCategory(query: string, keywords: string[]): QueryCategory {
@@ -288,7 +334,11 @@ export class QueryUnderstandingService {
     if (/^(how\s+(does|do|can|to)|what\s+is\s+(the\s+concept\s+of|a)?|explain)\b/i.test(query)) {
       return 'CONCEPTUAL';
     }
-    if (/^(who\s+is|where\s+is|what\s+is\s+the\s+capital)\b/i.test(query)) {
+    if (
+      /^(who\s+(is|was|were|are|won|founded|created|invented|built|directed|wrote|discovered|leads|owns)|where\s+(is|was|were)|when\s+(was|were|did)|what\s+(is|was)\s+the\s+(capital|ceo|founder|president|prime\s+minister|winner|population|currency))\b/i.test(
+        query
+      )
+    ) {
       return 'FACTUAL';
     }
     if (keywords.length <= 2) {

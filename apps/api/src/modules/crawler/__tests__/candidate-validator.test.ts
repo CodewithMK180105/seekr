@@ -93,4 +93,34 @@ describe('CandidateValidatorService', () => {
     expect(res.matchedTokens).toContain('redis');
     expect(res.matchedTokens).toContain('persistence');
   });
+
+  it('rejects partial multi-word entity false positives like VIRAT for Virat Kohli', () => {
+    const candidate: SearchProviderCandidate = {
+      url: 'https://en.wikipedia.org/wiki/VIRAT',
+      title: 'VIRAT - Wikipedia',
+      snippet: 'VIRAT is a naval vessel or unrelated acronym without surname.',
+      provider: 'wikipedia',
+      rank: 2,
+      domain: 'en.wikipedia.org',
+    };
+
+    const res = validator.validateCandidate(candidate, 'Who is Virat Kohli');
+    expect(res.valid).toBe(false);
+    expect(res.reason).toContain('REJECT_PARTIAL_ENTITY_MISMATCH');
+  });
+
+  it('rejects candidates missing explicitly requested year token', () => {
+    const candidate: SearchProviderCandidate = {
+      url: 'https://en.wikipedia.org/wiki/2011_Cricket_World_Cup',
+      title: '2011 Cricket World Cup - Wikipedia',
+      snippet: 'The 2011 Cricket World Cup was won by India.',
+      provider: 'wikipedia',
+      rank: 3,
+      domain: 'en.wikipedia.org',
+    };
+
+    const res = validator.validateCandidate(candidate, 'Who won the IPL in 2026');
+    expect(res.valid).toBe(false);
+    expect(res.reason).toContain('REJECT_YEAR_MISMATCH');
+  });
 });

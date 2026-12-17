@@ -86,10 +86,12 @@ function HighlightedText({ text, query }: { text: string; query?: string }) {
  */
 function GeminiAiSynthesis({
   query,
+  mode,
   results,
   onJumpToResult,
 }: {
   query: string;
+  mode?: SearchResponseData['mode'];
   results: SearchResultItem[];
   onJumpToResult: (index: number) => void;
 }) {
@@ -100,7 +102,9 @@ function GeminiAiSynthesis({
 
   useEffect(() => {
     let isCurrent = true;
-    if (!query || query.trim().length === 0) {
+    let typingInterval: ReturnType<typeof setInterval> | null = null;
+
+    if (!query || query.trim().length === 0 || !results || results.length === 0) {
       setIsLoading(false);
       return;
     }
@@ -109,7 +113,11 @@ function GeminiAiSynthesis({
     setDisplayText('');
     setIsTyping(false);
 
-    executeResearchSynthesis({ query })
+    executeResearchSynthesis({
+      query,
+      mode: mode || 'HYBRID',
+      maxSources: Math.min(Math.max(results.length, 1), 5),
+    })
       .then((data) => {
         if (!isCurrent) return;
         setSynthesis(data);
@@ -120,12 +128,12 @@ function GeminiAiSynthesis({
 
         setIsTyping(true);
         let charIdx = 0;
-        const interval = setInterval(() => {
+        typingInterval = setInterval(() => {
           charIdx += 4;
           if (charIdx >= fullAnswer.length) {
             setDisplayText(fullAnswer);
             setIsTyping(false);
-            clearInterval(interval);
+            if (typingInterval) clearInterval(typingInterval);
           } else {
             setDisplayText(fullAnswer.slice(0, charIdx));
           }
@@ -151,8 +159,9 @@ function GeminiAiSynthesis({
 
     return () => {
       isCurrent = false;
+      if (typingInterval) clearInterval(typingInterval);
     };
-  }, [query, results]);
+  }, [query, mode, results]);
 
   // Active citations from LLM (preserving exact citationIndex / sourceIndex) or top results as fallback
   const citations = useMemo(() => {
@@ -613,9 +622,10 @@ export function SearchResults({
         {/* Main Content Area: Top Pagination + Result Cards */}
         <main className="lg:col-span-9 space-y-4">
           {/* Gemini AI Research Synthesis Card (when toggled on like SWIRL Image 3) */}
-          {isAiResponseEnabled && (
+          {isAiResponseEnabled && filteredResults.length > 0 && (
             <GeminiAiSynthesis
               query={data.query}
+              mode={data.mode}
               results={filteredResults}
               onJumpToResult={(rank) => {
                 const el = document.getElementById(`result-card-${rank}`);

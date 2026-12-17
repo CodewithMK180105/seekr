@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { SearchService, applyMultiSignalReranking, deduplicateByDocument } from '../services/search.service.js';
+import {
+  SearchService,
+  applyMultiSignalReranking,
+  deduplicateByDocument,
+  filterRelevantResults,
+} from '../services/search.service.js';
 import { searchSufficiencyService } from '../services/search-sufficiency.service.js';
 import { queryUnderstandingService } from '../services/query-understanding.service.js';
 import { SearchResultItem } from '@seekr/types';
@@ -183,5 +188,126 @@ describe('SearchSufficiencyService & Multi-Signal Ranking Tests', () => {
     expect(phaseEvents.length).toBeGreaterThanOrEqual(1);
     expect(localEvents).toHaveLength(1);
     expect(completeEvents).toHaveLength(1);
+  });
+
+  it('8. triggers web discovery when local results lack a title match for a specific entity/year query', () => {
+    const parsed = queryUnderstandingService.parseQuery('Who won the IPL in 2026');
+    const localTangentDocs: SearchResultItem[] = [
+      {
+        chunkId: 'c1',
+        documentId: 'd1',
+        chunkIndex: 0,
+        title: 'Narendra Modi Stadium - Wikipedia',
+        url: 'https://en.wikipedia.org/wiki/Narendra_Modi_Stadium',
+        content: 'Matches hosted at Narendra Modi Stadium in 2026...',
+        score: 0.77,
+        rank: 1,
+        sourceType: 'WEBSITE',
+      },
+      {
+        chunkId: 'c2',
+        documentId: 'd2',
+        chunkIndex: 0,
+        title: 'Mumbai Indians - Wikipedia',
+        url: 'https://en.wikipedia.org/wiki/Mumbai_Indians',
+        content: 'Mumbai Indians entered the 2026 season...',
+        score: 0.75,
+        rank: 2,
+        sourceType: 'WEBSITE',
+      },
+      {
+        chunkId: 'c3',
+        documentId: 'd3',
+        chunkIndex: 0,
+        title: 'Hardik Pandya - Wikipedia',
+        url: 'https://en.wikipedia.org/wiki/Hardik_Pandya',
+        content: 'Hardik Pandya played T20 World Cup 2026...',
+        score: 0.67,
+        rank: 3,
+        sourceType: 'WEBSITE',
+      },
+    ];
+
+    const decision = searchSufficiencyService.evaluateSufficiency(localTangentDocs, parsed);
+    expect(decision.action).toBe('TRIGGER_WEB_DISCOVERY');
+  });
+
+  it('9. filterRelevantResults suppresses non-relevant local Wikipedia articles', () => {
+    const parsedIpl = queryUnderstandingService.parseQuery('Who won the IPL in 2026');
+    const candidates: SearchResultItem[] = [
+      {
+        chunkId: 'c1',
+        documentId: 'd1',
+        chunkIndex: 0,
+        title: '2026 Indian Premier League - Wikipedia',
+        url: 'https://en.wikipedia.org/wiki/2026_Indian_Premier_League',
+        content:
+          'The 2026 Indian Premier League, also known as IPL 19 and branded as TATA IPL 2026, was won by Royal Challengers Bengaluru.',
+        score: 0.82,
+        rank: 1,
+        sourceType: 'WEBSITE',
+        matchedBy: { keyword: false, vector: true },
+      },
+      {
+        chunkId: 'c2',
+        documentId: 'd2',
+        chunkIndex: 0,
+        title: 'Mumbai Indians - Wikipedia',
+        url: 'https://en.wikipedia.org/wiki/Mumbai_Indians',
+        content:
+          'Following the 2025 season, the franchise entered the 2026 season with a stabilized leadership structure and retained core players.',
+        score: 0.70,
+        rank: 2,
+        sourceType: 'WEBSITE',
+        matchedBy: { keyword: false, vector: true },
+      },
+      {
+        chunkId: 'c3',
+        documentId: 'd3',
+        chunkIndex: 0,
+        title: 'Akshay Kumar - Wikipedia',
+        url: 'https://en.wikipedia.org/wiki/Akshay_Kumar',
+        content:
+          'Akshay Kumar is an Indian actor who has won multiple awards across Hindi cinema throughout his career.',
+        score: 0.06,
+        rank: 3,
+        sourceType: 'WEBSITE',
+        matchedBy: { keyword: true, vector: false },
+      },
+    ];
+
+    const filtered = filterRelevantResults(candidates, parsedIpl, 'SEMANTIC');
+    expect(filtered.map((r) => r.title)).toEqual(['2026 Indian Premier League - Wikipedia']);
+
+    const parsedApple = queryUnderstandingService.parseQuery('Who is CEO of Apple');
+    const appleFruit: SearchResultItem = {
+      chunkId: 'c-fruit',
+      documentId: 'd-fruit',
+      chunkIndex: 0,
+      title: 'Apple - Wikipedia',
+      url: 'https://en.wikipedia.org/wiki/Apple',
+      content:
+        'An apple is a round, edible fruit produced by an apple tree. Apple trees are cultivated worldwide and are the most widely grown species in the genus Malus.',
+      score: 0.54,
+      rank: 1,
+      sourceType: 'WEBSITE',
+      matchedBy: { keyword: true, vector: false },
+    };
+    const timCook: SearchResultItem = {
+      chunkId: 'c-tim',
+      documentId: 'd-tim',
+      chunkIndex: 0,
+      title: 'Tim Cook - Wikipedia',
+      url: 'https://en.wikipedia.org/wiki/Tim_Cook',
+      content:
+        'Timothy Donald Cook is an American business executive who has been the chief executive officer (CEO) of Apple Inc. since 2011.',
+      score: 0.69,
+      rank: 2,
+      sourceType: 'WEBSITE',
+      matchedBy: { keyword: false, vector: true },
+    };
+
+    const filteredApple = filterRelevantResults([appleFruit, timCook], parsedApple, 'HYBRID');
+    expect(filteredApple.map((r) => r.title)).toEqual(['Tim Cook - Wikipedia']);
   });
 });
