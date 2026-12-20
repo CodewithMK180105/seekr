@@ -5,11 +5,12 @@ Tracking implementation status across development milestones.
 ---
 
 ## Overall Status
-- **Current Phase**: Phase 6 — Optimization & Observability (Completed ✅)
-- **Next Phase**: Phase 7 — Frontend & Deployment
-- **Automated Tests**: 266 / 266 Passing across 39 test suites (Unit, Integration & API)
 
----
+**Phase 7 is in progress.** The search workspace, responsive sidebar and linked research answers are implemented. Production deployment, research token streaming in the UI and citation previews remain open.
+
+[Run Seekr](README.md) · [Implementation context](PROJECT_CONTEXT.md) · [Architecture decisions](TECHNICAL_DECISIONS.md)
+
+Earlier milestone counts are historical snapshots. See the verification record at the end for recent checks.
 
 ## Milestone Breakdown
 
@@ -237,31 +238,42 @@ Tracking implementation status across development milestones.
 
 ---
 
-### Phase 7: Frontend & Deployment
-- [x] **Milestone 7.1: Next.js 14 Hybrid Search UI & Glassmorphism Experience**:
-  - [x] Premium-grade glassmorphic UI architecture with Tailwind CSS, custom backdrop blur, ambient radial glowing spheres, and dot-matrix patterns.
-  - [x] Full Light and Dark mode theming (`ThemeProvider.tsx`, `ThemeToggle.tsx`) compliant with `modern-web-guidance`:
-    - [x] Zero-FOUC inline theme execution in `<head>`.
-    - [x] `<meta name="color-scheme" content="light dark">` with dynamic synchronization.
-    - [x] Cross-tab storage synchronization and `prefers-color-scheme` OS listener.
-  - [x] Omnibox search component (`SearchBox.tsx`):
-    - [x] Real-time debounced prefix autocomplete dropdown (`GET /api/v1/search/suggestions`).
-    - [x] Full keyboard navigation: `ArrowUp`, `ArrowDown`, `Enter`, `Escape`, and `Cmd+K`/`Ctrl+K` omnibox focus shortcut.
-    - [x] Retrieval mode selector (`HYBRID`, `SEMANTIC`, `KEYWORD`) with visual recommendation tags.
-    - [x] Popular query quick-search chips.
-  - [x] Rich search results presentation (`SearchResults.tsx`):
-    - [x] Latency counter, result volume, and cache telemetry tags (Exact Cache Hit vs Semantic Cache Hit with similarity %).
-    - [x] Interactive glass cards with title links, breadcrumbs, and source type tags (`DOCUMENTATION`, `WEB`, `API_REFERENCE`).
-    - [x] RRF score badges and component retriever rank breakdowns (`FTS #rank` and `Vector #rank`).
-    - [x] Asynchronous non-blocking click tracking (`POST /api/v1/search/feedback`) for search CTR analytics.
-  - [x] Search analytics modal (`SearchAnalyticsModal.tsx`):
-    - [x] Live aggregate telemetry dashboard querying `GET /api/v1/search/analytics`.
-    - [x] Total queries, average latency, P50/P95 latencies, Search CTR, Result CTR, mode distribution percentages, top queries, and top clicked documents.
-  - [x] Verified full monorepo build with exit code 0 (`next build` static export passing).
-- [ ] **Milestone 7.2: Streaming RAG Research Experience & Citation Cards**:
-  - [ ] Real-time SSE streaming consumption (`POST /api/v1/research/stream`).
-  - [ ] Markdown streaming response view with token animation.
-  - [ ] Interactive citation popovers (`[1]`, `[2]`) displaying verified supporting excerpts from PostgreSQL.
-- [ ] **Milestone 7.3: Production Dockerization & Deployment**:
-  - [ ] Multi-stage Dockerfiles (`api`, `worker`, `web`).
-  - [ ] Unified `docker-compose.prod.yml` and `DEPLOYMENT.md`.
+### Phase 7: Frontend and deployment
+
+#### 7.1 Dashboard and navigation
+
+- [x] Shared home and dashboard workspace, original Seekr icon, light/dark/system themes and a collapsible desktop sidebar.
+- [x] Mobile navigation drawer, new search, recent queries, saved-source shortcuts, search tips, engine status and analytics.
+- [x] Interactive lake with pointer ripples, birds and sailboat. Persist motion and sidebar preferences and honor reduced motion.
+- [x] Search mode and source pickers, shuffled prompts, autocomplete, keyboard focus shortcut, skeleton loaders and progressive search status.
+- [x] Compact snippets, per-page filters, pagination, bookmark controls and copyable search links.
+
+#### 7.2 Retrieval and cited answers
+
+- [x] Compare discovery candidates across providers and enforce subject constraints on local, cached and crawled results.
+- [x] Route supported UK office lookups to the official office page and prefer the passage describing the current holder.
+- [x] Recover indexed passages missed by global top-k retrieval. Exclude unrelated vector hits from the fresh crawl batch.
+- [x] Display Markdown answers with native numbered links and copyable references. Handle grouped indices, insufficient evidence and provider failures.
+- [x] Align click payloads and responses and handle immediate feedback while query logging is pending.
+- [ ] Consume research token streaming in the dashboard. Search progress already uses SSE.
+- [ ] Add inline supporting-excerpt previews and evaluate claim support separately from citation provenance.
+
+#### 7.3 Operational follow-up
+
+- [ ] Establish a refresh policy for changing officeholder and other time-sensitive pages.
+- [ ] Review hosted Redis eviction policy for BullMQ. The tested service reported `volatile-lru` and the worker recommends `noeviction`.
+- [ ] Validate feedback ordering across API replicas and define retention for logs and research sessions.
+- [ ] Complete production images, deployment configuration and a deployment runbook.
+
+## Verification record
+
+| Scope | Recorded result |
+| --- | --- |
+| API, worker and shared suites | 279 tests passed in 39 files. The live integration run used a populated corpus. |
+| Cache and rate-limit suites | 24 tests passed in four files using isolated PostgreSQL and Redis instances. These tests can clear cache data. |
+| Citation excerpt follow-up | Eight citation tests passed after adding one regression case. This was a targeted rerun, not an additional eight tests in the earlier total. |
+| UK officeholder smoke test | Live discovery indexed GOV.UK. The browser opened both cited pages and the name and appointment date matched the selected sources. |
+| Dashboard follow-up | Web TypeScript check and production build passed. Browser checks covered keyboard mode selection, source filtering, compact results, the original icon, desktop collapse and expansion, narrow-screen drawer and background pause/resume. |
+| History cleanup | Confirmed zero query, result, click and research-session records immediately after cleanup. The index retained 95 documents and 961 chunks. These are historical counts. |
+
+The two main test runs covered 303 tests before the additional excerpt case and later UI changes. No full-suite rerun is claimed for the sidebar change. See the [README](README.md) for commands and isolation requirements.

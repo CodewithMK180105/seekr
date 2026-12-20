@@ -352,30 +352,44 @@ This document records the architectural and technical decisions made during the 
 
 ---
 
-## ADR 022: Glassmorphic Search UI Architecture and Modern Color-Scheme Theming
+## ADR 022: One responsive search workspace
 
-### Status
-Accepted (Milestone 7.1)
+**Status** Accepted. Updated to reflect the lake dashboard.
 
-### Context
-Seekr requires a premium-grade, accessible web frontend supporting high-velocity search, live autocomplete, retrieval mode switching, and real-time engine telemetry. The UI must support both Light and Dark themes with modern glassmorphism aesthetics without suffering from Flash of Unstyled Content (FOUC), color-scheme mismatches, or high input latency.
+**Context** The original landing page and console duplicated search controls. The workspace needs room for long answers while keeping navigation and saved material accessible.
 
-### Decision
-1. **Glassmorphism Foundations**:
-   - Engineered dual-layered glassmorphic surfaces (`glass-panel`, `glass-panel-interactive`, `glass-input`) using `backdrop-filter: blur(16px)` and translucent surfaces (`rgba(255, 255, 255, 0.7)` in light mode; `rgba(15, 23, 42, 0.65)` in dark mode).
-   - Positioned dynamic ambient glowing spheres with soft blur filters (`blur-[130px]`) behind the viewport canvas to produce depth and illumination through the glass panels.
-2. **Modern Web Guidance for Theme & Color Scheme**:
-   - Declared `<meta name="color-scheme" content="light dark">` in `<head>` and mapped `:root:has(> head > meta[name="color-scheme"][content="dark"])` to enforce native browser UI theme adaptation (scrollbars, inputs).
-   - Injected an inline zero-FOUC script in `<head>` executing before initial paint to read persisted preferences from `localStorage` (`seekr-theme`) or match OS `prefers-color-scheme`.
-   - Built a 3-state `ThemeProvider` (`light`, `dark`, `system`) with cross-tab storage synchronization and `prefers-color-scheme` media query listeners.
-3. **Omnibox & Live Autocomplete**:
-   - Implemented 150ms debounced prefix autocomplete querying `GET /api/v1/search/suggestions`.
-   - Provided full keyboard accessibility (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`) and omnibox focus shortcut (`Cmd+K` / `Ctrl+K`).
-4. **Telemetry & Click Tracking**:
-   - Integrated asynchronous non-blocking feedback tracking (`POST /api/v1/search/feedback`) on result clicks to calculate Search CTR and Result CTR without stalling navigation.
-   - Built a real-time `SearchAnalyticsModal` querying `GET /api/v1/search/analytics` to surface P50/P95 latencies, query counts, and mode distributions.
+**Decision** Both routes render the same [dashboard](apps/web/src/app/dashboard/page.tsx). The [sidebar](apps/web/src/components/dashboard/DashboardSidebar.tsx) switches between an expanded panel and an icon rail on desktop. Below 960 px a native modal drawer provides the same actions. Keep the original `/seekr-icon.png` asset. Store the desktop collapse preference separately from the mobile drawer state.
 
-### Consequences
-- Fast initial load with zero flash of unthemed background on both light and dark modes.
-- High visual appeal with translucent glassmorphic components, glowing interactive hover states, and live telemetry.
-- Clean separation between Next.js client-side UI and the Express backend API.
+The [lake](apps/web/src/components/layout/Lake.tsx) draws seeded ridges and reflections to a canvas once per theme. CSS animates the sailboat and birds. Pointer events create short-lived ripples. Readers can pause the scene, and reduced-motion settings suppress ambient animation. Frosted surfaces and muted scenery keep results readable. Reuse the project's UI primitives alongside custom keyboard-operated listboxes for mode and source selection.
+
+**Consequences** Theme, motion and collapse preferences survive reloads in the same browser. Saved sources and recent searches remain local. The sidebar's engine status reflects liveness only. Database and Redis health are reported by `/ready`.
+
+## ADR 023: Apply subject constraints before and after web discovery
+
+**Status** Accepted.
+
+**Context** A document can match an office title while describing a different country or a relative of the officeholder. High term overlap alone can incorrectly suppress discovery.
+
+**Decision** Use [role-query.ts](apps/api/src/modules/search/services/role-query.ts) to identify supported role queries and subject aliases. Apply subject checks to discovery candidates, extracted content and ranked results. Recheck eligible exact search hits. Bypass cached research responses for recognized role queries. Reject unrelated family-page titles for direct office lookups. Compare provider results before applying the URL budget.
+
+The UK prime minister query has an explicit GOV.UK office URL seed. Prefer its current-holder passage over previous-holder sections and carry the selected passage's chunk ID into synthesis. When global retrieval misses newly indexed documents, score their stored passages directly. Never restore rejected crawl results just to fill a page.
+
+**Consequences** The seed identifies a source, not an incumbent. Alias and office coverage is limited to configured patterns. Reusing an indexed document can yield stale information. Freshness requires a separate recrawl policy. Query-time discovery adds external latency and can fail independently of local search.
+
+## ADR 024: Keep citation identity separate from result rank
+
+**Status** Accepted.
+
+**Context** A research context can reorder or exclude retrieved documents. Treating every candidate as a citation or resolving a citation by visible result rank produces unrelated links.
+
+**Decision** Normalize grouped references such as `[1, 3]` into distinct indices. Resolve each against the assembled context. The [post-processor](apps/api/src/modules/research/citation-post-processor.ts) records provenance and selects a supporting excerpt by lexical overlap. The [results view](apps/web/src/components/search/SearchResults.tsx) requires a cited index, verified provenance and matching HTTP(S) source URL. Use native links. Suppress unsupported references and show an explicit unavailable or insufficient-evidence state when appropriate.
+
+**Consequences** Citation numbers may be nonconsecutive. Verification establishes source identity, not factual entailment. The dashboard streams search progress, then requests a completed synthesis. The research streaming endpoint remains available to API clients.
+
+## ADR 025: Separate local history, analytics and research records
+
+**Status** Accepted.
+
+**Decision** Browser history and bookmarks use separate local storage keys. PostgreSQL persists search queries, result rows with click state and research sessions. The API logs searches asynchronously. Immediate feedback waits for the matching in-process write, checks membership of the chunk in the search results, and returns the recorded identifiers. Cache data and indexed documents are independent of these records.
+
+**Consequences** Clearing the browser list leaves backend analytics and suggestions intact. Deleting a search query cascades to its result rows. Research sessions require separate handling. The pending-write map is process-local, so multi-instance deployments must account for feedback reaching a different replica before the write commits.

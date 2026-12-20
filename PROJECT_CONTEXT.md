@@ -1,6 +1,8 @@
 # Project Master Context — Seekr
 ## AI-Powered Hybrid Search & Research Engine
 
+For local setup see [README.md](README.md). The roadmap and definition of done include future work. Section 13 describes the current implementation.
+
 ## 1. Project Overview
 
 I am building a production-oriented AI-powered Hybrid Search and Research Engine called **Seekr**.
@@ -56,13 +58,13 @@ The system should return relevant documents and generate answers with verifiable
 Use the following technology stack.
 
 ### Frontend
-- Next.js
+- Next.js 14 App Router and React 18
 - TypeScript
 - Tailwind CSS
-- shadcn/ui
+- Radix UI, shadcn-style primitives and Lucide icons
 
 ### Backend
-- Node.js
+- Node.js 22.x (22.13.0 or later in the 22.x line)
 - Express.js
 - TypeScript
 - REST APIs
@@ -116,16 +118,14 @@ The backend should have separate API and background worker processes while shari
 The application consists of the following major components:
 
 ### A. Frontend
-Responsible for:
-- Search interface.
-- Search suggestions.
-- Search result listings.
-- Pagination.
-- Source information.
-- AI-generated answers.
-- Citation links.
-- Search history.
-- Basic user authentication.
+
+Both entry routes share the dashboard in `apps/web/src/app/dashboard/page.tsx`. The primary interaction is a search with optional cited synthesis.
+
+- Keep the original Seekr icon, legible frosted surfaces and restrained light, dark and system themes.
+- Use a collapsible desktop sidebar and a drawer below 960 px. Expose new search, saved items, history, analytics, recent queries, saved-source shortcuts, tips and API status.
+- Keep lake motion optional. Support reduced motion and pause/resume. Preserve readability over the scene on results and library pages.
+- Support keyboard mode selection, autocomplete, skeleton loading states, source filtering, pagination, compact results and copyable links.
+- Store recent searches and bookmarks locally. Account management and source administration are separate backend capabilities.
 
 ### B. Express API Server
 Responsible for:
@@ -223,7 +223,7 @@ Important requirements:
 
 Use PostgreSQL as the primary database.
 
-The initial logical schema should contain:
+The following is a design outline. [The Prisma schema](prisma/schema.prisma) defines the implemented tables, fields, relations and indexes.
 
 ### users
 - id
@@ -291,6 +291,12 @@ The initial logical schema should contain:
 - result_rank
 - fused_score
 
+### research_sessions
+- Query, answer, search mode, citations, assembled sources and latency.
+
+### semantic_cache
+- Cached responses and embedding-based lookup metadata.
+
 ### api_keys
 - id
 - user_id
@@ -337,16 +343,19 @@ Use versioned REST APIs under `/api/v1`.
 
 ### Search
 - GET /search
+- GET /search/stream
+- GET /search/analytics
 - GET /search/suggestions
 - GET /search/:id
 - POST /search/feedback
 
 ### Research
 - POST /research
+- POST /research/stream
 - GET /research/:id
 - GET /research/:id/sources
 
-### System
+### System (unversioned, at the API origin)
 - GET /health
 - GET /ready
 - GET /metrics
@@ -355,7 +364,7 @@ Use Zod for request validation, centralized error handling, structured logging, 
 
 Crawl job creation should return HTTP 202 Accepted rather than waiting for processing to complete.
 
-## 7. Expected Backend Folder Structure
+## 7. Reference repository layout
 
 Use a clean, modular structure.
 
@@ -465,7 +474,9 @@ Implement the project incrementally.
 - Unit and integration tests.
 - Search performance benchmarking.
 
-### Phase 7: Deployment
+### Phase 7: Frontend and deployment
+- Maintain the responsive search workspace and accessible interaction states.
+- Connect rendered answers to their cited sources and add excerpt previews.
 - Dockerize application.
 - Configure production environment.
 - Deploy frontend and backend.
@@ -617,25 +628,27 @@ Whenever implementing an important feature, explain:
 
 Prioritize understanding over blindly generating code.
 
-## 13. First Task for Codex
+## 13. Current implementation and next work
 
-Do not start implementing the complete project immediately.
+The foundation, indexing, retrieval, research and observability phases have shipped in the development workspace. Phase 7 covers the working dashboard and remaining deployment work. See [PROGRESS.md](PROGRESS.md) for the verification record and [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md) for ADRs 022–025.
 
-First:
+### Search and discovery
 
-1. Inspect the repository.
-2. Understand the existing files and dependencies.
-3. Review this project context.
-4. Identify missing architectural decisions.
-5. Propose the final folder structure.
-6. Propose the initial database schema.
-7. Identify required environment variables.
-8. Prepare the Docker Compose configuration plan.
-9. Create a detailed Phase 1 implementation checklist.
+- The web app consumes search progress through `GET /api/v1/search/stream`. Search state can be restored from the `q`, `mode`, `page` and `ai=1` URL parameters.
+- Query-driven discovery and the BullMQ crawl/index workers are distinct ingestion paths. Dynamic discovery compares configured providers, validates candidates and indexes eligible HTML. Relevance checks run after merging the new and existing results.
+- For supported role queries, require evidence of the requested subject. The UK prime minister regression covers UK aliases, unrelated country and family pages, the official office URL, and selection of the current-holder passage. The officeholder's name comes from indexed content and may change.
+- Query and answer caches, the document index and user-visible history serve different purposes. Do not clear shared caches as a side effect of clearing browser history.
 
-Present the plan and wait for my approval before making major structural changes.
+### Research and source identity
 
-Once approved, implement Phase 1 incrementally.
+The dashboard requests a completed answer on the first results page when AI is enabled. The research API also offers token streaming. Preserve the relationship between the citation index, source URL, chunk ID and excerpt when choosing an answer passage. Validate grouped references individually. An uncited candidate should never appear as evidence simply because it ranked highly. If evidence is insufficient, make that state visible.
+
+### Follow-up priorities
+
+1. Define how time-sensitive sources are refreshed and test queries against stale and conflicting evidence.
+2. Extend the dashboard to consume streamed research and expose supporting passages without losing the original links.
+3. Confirm distributed feedback behavior, data retention, queue eviction policy and production deployment settings before rollout.
+4. Run integration tests with isolated storage and document the corpus, provider and benchmark conditions. See [README.md](README.md) for setup.
 
 ## 14. Definition of Done
 
