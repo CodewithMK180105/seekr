@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useTheme } from '../theme/ThemeProvider';
 
 // Draw a seeded ink landscape once per theme. Reflect the ridges in broken scanlines.
-export function Lake() {
+export function Lake({paused=false}:{paused?:boolean}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { resolvedTheme } = useTheme();
   useEffect(() => {
@@ -69,14 +69,32 @@ export function Lake() {
     }
     ctx.putImageData(pixels,0,0);
   },[resolvedTheme]);
-  return <div className="lake" aria-hidden onPointerDown={event=>{
+  const lastWake = useRef(0);
+  function ripple(event: React.PointerEvent<HTMLDivElement>, trail=false) {
+    if (paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const now=performance.now();
+    if (trail && (event.clientY < innerHeight*.63 || now-lastWake.current<260)) return;
+    lastWake.current=now;
     const ring=document.createElement('i');
     ring.style.left=event.clientX+'px';
     ring.style.top=event.clientY+'px';
+    if(trail) ring.className='wake';
     event.currentTarget.appendChild(ring);
     ring.onanimationend=()=>ring.remove();
-  }}>
+  }
+  return <div className={'lake'+(paused?' still':'')} aria-hidden
+    onPointerMove={event=>ripple(event,true)} onPointerDown={event=>ripple(event)}>
     <canvas ref={canvas} width="2000" height="900"/>
+    <svg className="flock" viewBox="0 0 164 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7">
+      {['translate(4 33) scale(.68)','translate(44 16)','translate(80 41) scale(.78)',
+        'translate(108 23) scale(.5)','translate(136 37) scale(.54)'].map(position=>
+        <g key={position} transform={position}><path d="M0 0 Q7 -1 12 6 Q16 -1 24 -3"/></g>)}
+    </svg>
+    <svg className="sail" viewBox="0 0 92 100" fill="currentColor">
+      <path d="M44 4L44 64H13Q35 42 44 4M48 18L74 64H48Z" fill="var(--paper)" stroke="currentColor" strokeWidth=".9"/>
+      <path d="M44 3H46V71H44ZM6 68H84L74 77H20Z"/>
+      <path opacity=".4" d="M10 81H77V82H10ZM21 85H86V86H21ZM31 91H61V92H31Z"/>
+    </svg>
     <i className="pond"/>
   </div>;
 }

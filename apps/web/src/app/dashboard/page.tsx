@@ -7,13 +7,14 @@ import { Picker, Reading, modes } from '@/components/search/Controls';
 import { Lake } from '@/components/layout/Lake';
 import {
 
+  DashboardSidebar,
   DashboardTab,
   HistoryEntry,
 } from '@/components/dashboard/DashboardSidebar';
 import { DashboardTelemetryView } from '@/components/dashboard/DashboardTelemetryView';
 import { SearchResults } from '@/components/search/SearchResults';
 import { SearchAnalyticsModal } from '@/components/search/SearchAnalyticsModal';
-import { ThemeToggle } from '@/components/theme/ThemeToggle';
+
 import {
   executeSearchProgressive,
   fetchSearchAnalytics,
@@ -25,7 +26,7 @@ import {
 } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { fetchSuggestions, SuggestionItem } from '@/lib/api';
-import { Search, ArrowUp, ArrowUpRight, Bookmark, History, Activity, Trash2, Sparkles, Shuffle, LoaderCircle, Keyboard, X } from 'lucide-react';
+import { Search, ArrowUp, ArrowUpRight, Bookmark, Trash2, Sparkles, Shuffle, LoaderCircle, X } from 'lucide-react';
 
 const topicSets = [
   ['Why do leaves change color?', 'How do tides work?', 'History of the Silk Road'],
@@ -286,7 +287,7 @@ function DashboardContent() {
   const input = useRef<HTMLInputElement>(null);
   useEffect(()=>{
     const key = (event: KeyboardEvent)=>{
-      if (help.current?.open) return;
+      if (document.querySelector('dialog[open]')) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='k'){
         event.preventDefault();
         setActiveTab('search');
@@ -312,23 +313,22 @@ function DashboardContent() {
     return ()=>{live=false;clearTimeout(timer)};
   },[draft,focused]);
 
-  const tabs = [
-    ['search','Search',Search],['bookmarks','Saved',Bookmark],
-    ['history','History',History],['telemetry','Analytics',Activity],
-  ] as const;
-  return <div className={'seek '+(home?'home':'')}>
-    {home && <Lake/>}
-    <header className="mast">
-      <button className="brand" onClick={handleResetDashboard}>
-        <svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.4">
-          {[5,10,15].map(r=><ellipse key={r} cx="20" cy={27-r*.45} rx={r*1.16} ry={r*.52}/>)}
-          <circle cx="20" cy="8" r="3" fill="currentColor"/>
-        </svg>Seekr
-      </button>
-      <nav>{tabs.map(([tab,label,Icon])=><button key={tab} aria-pressed={activeTab===tab}
-        onClick={()=>setActiveTab(tab)}><Icon size={16}/>{label}</button>)}</nav>
-      <ThemeToggle/>
-    </header>
+  const [paused,setPaused] = useState(false);
+  useEffect(()=>{
+    try { setPaused(localStorage.getItem('seekr-scene')==='paused'); } catch {}
+  },[]);
+  const toggleMotion = () => {
+    setPaused(!paused);
+    try { localStorage.setItem('seekr-scene',paused?'playing':'paused'); } catch {}
+  };
+  return <div className={'seek workspace '+(home?'home':'')}>
+    <Lake paused={paused}/>
+    <DashboardSidebar tab={activeTab} select={setActiveTab} search={runSearch}
+      reset={()=>{handleResetDashboard();requestAnimationFrame(()=>input.current?.focus())}}
+      tips={()=>help.current?.showModal()} bookmarks={bookmarks} history={history}
+      status={isCheckingHealth?'Checking engine':health?.status==='ok'?'Engine online':'Engine unavailable'}
+      paused={paused} toggleMotion={toggleMotion}/>
+
     <main>
       {activeTab==='search' ? <>
         {home && <h1>What would you like to <em>find?</em></h1>}
@@ -389,10 +389,7 @@ function DashboardContent() {
           onRefresh={loadAnalytics} onRunQuery={(q,m)=>runSearch(q,m||activeMode)}/>}
       </>}
     </main>
-    {home && <footer>{isCheckingHealth ? <Reading label="Checking engine" variant="inline"/> :
-        <span>{health?.status==='ok'?'Engine online':'Engine unavailable'}</span>}
-      <button onClick={()=>help.current?.showModal()}><Keyboard size={16}/>Search tips</button>
-      <button onClick={()=>setActiveTab('history')}><History size={15}/>Recent searches</button></footer>}
+
     <dialog ref={help} className="tips" aria-label="Search tips">
       <div className="line"><h2>Search tips</h2><button aria-label="Close tips" onClick={()=>help.current?.close()}><X size={19}/></button></div>
       {modes.map(({label,detail,icon:Icon})=><p key={label}>{Icon && <Icon size={17}/>}<strong>{label}</strong>{detail}</p>)}
