@@ -1,3 +1,4 @@
+import { roleQuery } from './role-query.js';
 import { SearchResultItem } from '@seekr/types';
 import { ParsedQuery } from './query-understanding.service.js';
 
@@ -234,6 +235,11 @@ export class SearchSufficiencyService {
     for (const item of results) {
       const lowerTitle = (item.title || '').toLowerCase();
       if (!lowerTitle) continue;
+      const role = roleQuery(parsedQuery.originalQuery);
+      if (role) {
+        if (role.matches(lowerTitle)) return true;
+        continue;
+      }
 
       // If query specifies a year (e.g. 2026), title must match the year (or at least 2 subject terms if non-dated article)
       const hasYearInTitle = yearTokens.length === 0 || yearTokens.some((yr) => containsTerm(lowerTitle, yr));

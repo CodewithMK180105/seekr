@@ -311,3 +311,22 @@ describe('SearchSufficiencyService & Multi-Signal Ranking Tests', () => {
     expect(filteredApple.map((r) => r.title)).toEqual(['Tim Cook - Wikipedia']);
   });
 });
+
+it('requires the requested country for officeholder queries, including UK aliases', () => {
+  const parsed = queryUnderstandingService.parseQuery('Who is the Prime Minister Of UK?');
+  const india = { title: 'Prime Minister of India', content: 'The prime minister visits Ukraine.', score: 0.98 } as SearchResultItem;
+  const uk = { ...india, title: 'Prime Minister of the United Kingdom' };
+  expect(filterRelevantResults([india,uk],parsed)).toEqual([uk]);
+  expect(searchSufficiencyService.evaluateSufficiency([india],parsed).action).toBe('TRIGGER_WEB_DISCOVERY');
+});
+
+it('prefers the officeholder passage and excludes family pages for direct office queries', () => {
+  const parsed = queryUnderstandingService.parseQuery('Who is the Prime Minister Of UK?');
+  const url = 'https://www.gov.uk/government/ministers/prime-minister';
+  const past = { title: 'Prime Minister - GOV.UK', url, score: 0.99, content: 'Previous holders' } as SearchResultItem;
+  const current = { ...past, score: 0.6, content: 'Current role holder' };
+  const spouse = { ...past, title: 'Spouse of the Prime Minister of the United Kingdom', url: 'https://en.wikipedia.org/wiki/Spouse' };
+  const results = filterRelevantResults([past, current, spouse], parsed);
+  expect(results).toHaveLength(2);
+  expect(applyMultiSignalReranking(results,parsed)[0].content).toBe(current.content);
+});

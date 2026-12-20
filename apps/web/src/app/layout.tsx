@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './seek.css';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 
 export const metadata: Metadata = {
   title: 'Seekr — Intelligent Knowledge Search',
-  description: 'Fast, verified answers and smart document discovery powered by hybrid search.',
+  description: 'Source-linked answers and smart document discovery powered by hybrid search.',
   icons: {
     icon: '/seekr-icon.png',
     shortcut: '/seekr-icon.png',
@@ -20,13 +21,6 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Preconnect and load Gemini-grade geometric sans fonts */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-          rel="stylesheet"
-        />
         {/* Declare both light and dark scheme support for browser native UI */}
         <meta name="color-scheme" content="light dark" />
         {/* Inline FOUC prevention script executing before first paint */}

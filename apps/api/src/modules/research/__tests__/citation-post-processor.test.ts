@@ -40,6 +40,18 @@ describe('CitationPostProcessor Unit Tests', () => {
     },
   ];
 
+  it('links grouped references individually and flags unsupported indices', () => {
+    const result = postProcessor.process('A factual statement [1, 2, 98].', mockSources);
+    expect(result.citations.map(c => [c.citationIndex, c.isVerified])).toEqual([[1,true],[2,true],[98,false]]);
+  });
+
+  it('keeps an appointment sentence separate from the preceding list of duties', () => {
+    const duties = 'The minister oversees departments and agencies '.repeat(12);
+    const fact = 'Alex Jones became Prime Minister on 20 July 2026.';
+    const result = postProcessor.extractSupportingExcerpt('Prime Minister Alex Jones took office in July 2026 [1].', duties + '\n' + fact);
+    expect(result.excerpt).toBe(fact);
+  });
+
   it('1. correctly maps valid inline citations to source metadata and extracts supporting excerpts', () => {
     const answer =
       'B-tree indexes are effective for range queries [1]. ' +

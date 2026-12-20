@@ -1,3 +1,4 @@
+import { roleQuery } from '../search/services/role-query.js';
 import { createHash } from 'node:crypto';
 import {
   prisma,
@@ -78,8 +79,8 @@ export class DynamicCrawlerService {
       // Vector retrieval failed or quota degraded
     }
 
-    const vectorHasFreshDoc = vectorCandidates.some((c) => indexedDocIds.has(c.documentId));
-    if (vectorCandidates.length === 0 || !vectorHasFreshDoc) {
+    const covered = new Set(vectorCandidates.map(c => c.documentId));
+    if ([...indexedDocIds].some(id => !covered.has(id))) {
       try {
         keywordCandidates = await keywordRetriever.search(rawQuery, 20);
       } catch (kwErr) {
@@ -87,7 +88,7 @@ export class DynamicCrawlerService {
       }
     }
 
-    // Prioritize freshly crawled documents alongside top vector hits
+    // Return only documents from this discovery pass. Local hits are merged by SearchService.
     const rankedCandidates = [...vectorCandidates, ...keywordCandidates];
 
     // 4. Deduplicate at Document Level (so 1 document does not dominate results)
@@ -96,8 +97,7 @@ export class DynamicCrawlerService {
 
     for (const r of rankedCandidates) {
       if (seenDocIds.has(r.documentId)) continue;
-      // Only include freshly indexed documents or high-scoring vector matches
-      if (!indexedDocIds.has(r.documentId) && r.source === 'keyword') continue;
+      if (!indexedDocIds.has(r.documentId)) continue;
       seenDocIds.add(r.documentId);
 
       deduplicated.push({
@@ -118,6 +118,35 @@ export class DynamicCrawlerService {
       if (deduplicated.length >= 10) break;
     }
 
+    // Global top-k retrieval can miss new pages in a large index, especially
+    // if embeddings are unavailable. Score their indexed passages directly.
+    const missing = [...indexedDocIds].filter(id => !seenDocIds.has(id));
+    if (missing.length) {
+      const terms = queryUnderstandingService.parseQuery(rawQuery).coreKeywords;
+      const docs = await prisma.document.findMany({
+        where: { id: { in: missing } },
+        select: {
+          id: true, title: true, url: true, source: { select: { sourceType: true } },
+          chunks: {
+            orderBy: { chunkIndex: 'asc' }, take: options?.maxChunksPerDoc ?? 20,
+            select: { id: true, chunkIndex: true, content: true },
+          },
+        },
+      });
+      for (const doc of docs) {
+        const best = doc.chunks.map(chunk => {
+          const words = new Set((doc.title + ' ' + chunk.content).toLowerCase().split(/[^\p{L}\p{N}]+/u));
+          return { chunk, score: terms.filter(term => words.has(term)).length / Math.max(1, terms.length) };
+        }).sort((a,b) => b.score-a.score)[0];
+        if (!best?.score) continue;
+        deduplicated.push({
+          chunkId: best.chunk.id, documentId: doc.id, chunkIndex: best.chunk.chunkIndex,
+          content: best.chunk.content, title: doc.title, url: doc.url, score: best.score,
+          sourceType: doc.source.sourceType, rank: deduplicated.length + 1,
+          matchedBy: { keyword: true, vector: false },
+        });
+      }
+    }
     return deduplicated;
   }
 
@@ -219,6 +248,8 @@ export class DynamicCrawlerService {
 
     // Rule 3: Content relevance validation (if query provided)
     if (query) {
+      const role = roleQuery(query);
+      if (role && !role.matches(title + " " + content)) return null;
       const parsed = queryUnderstandingService.parseQuery(query);
       const targetKeywords = parsed.coreKeywords;
       const entity = parsed.entityCandidate?.toLowerCase();

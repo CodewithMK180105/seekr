@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 interface MarkdownSynthesisProps {
   content: string;
   isTyping?: boolean;
-  onJumpToCitation?: (citationIndex: number) => void;
+  citationUrl?: (citationIndex: number) => string | undefined;
   className?: string;
 }
 
@@ -22,7 +22,7 @@ interface MarkdownSynthesisProps {
  */
 function parseInlineContent(
   text: string,
-  onJumpToCitation?: (idx: number) => void,
+  citationUrl?: (idx: number) => string | undefined,
   keyPrefix = 'in'
 ): React.ReactNode[] {
   if (!text) return [];
@@ -58,18 +58,11 @@ function parseInlineContent(
       nodes.push(
         <span key={`${k}-cite`} className="inline-flex items-center gap-0.5 mx-0.5 align-baseline">
           {numbers.map((num) => (
-            <button
-              key={`${k}-num-${num}`}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onJumpToCitation?.(num);
-              }}
-              className="inline-flex items-center px-1.5 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 active:scale-95 border border-blue-500/30 rounded-md cursor-pointer transition-all leading-none shadow-xs"
-              title={`Jump to verified source [${num}]`}
+            <a key={num} href={citationUrl?.(num)} referrerPolicy="no-referrer" className="inline-flex items-center px-1.5 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 active:scale-95 border border-blue-500/30 rounded-md cursor-pointer transition-all leading-none shadow-xs"
+              title={`Open cited source [${num}]`}
             >
               [{num}]
-            </button>
+            </a>
           ))}
         </span>
       );
@@ -95,7 +88,7 @@ function parseInlineContent(
             rel="noopener noreferrer"
             className="text-blue-600 dark:text-blue-400 underline decoration-blue-500/40 underline-offset-2 hover:decoration-blue-500"
           >
-            {parseInlineContent(linkMatch[1], onJumpToCitation, `${k}-lnk`)}
+            {parseInlineContent(linkMatch[1], citationUrl, `${k}-lnk`)}
           </a>
         );
       } else {
@@ -108,7 +101,7 @@ function parseInlineContent(
       // 4. Bold + Italic ***text***
       nodes.push(
         <strong key={`${k}-bi`} className="font-semibold italic text-slate-900 dark:text-slate-100">
-          {parseInlineContent(part.slice(3, -3), onJumpToCitation, `${k}-bi`)}
+          {parseInlineContent(part.slice(3, -3), citationUrl, `${k}-bi`)}
         </strong>
       );
     } else if (
@@ -118,7 +111,7 @@ function parseInlineContent(
       // 5. Bold **text**
       nodes.push(
         <strong key={`${k}-b`} className="font-semibold text-slate-900 dark:text-slate-100">
-          {parseInlineContent(part.slice(2, -2), onJumpToCitation, `${k}-b`)}
+          {parseInlineContent(part.slice(2, -2), citationUrl, `${k}-b`)}
         </strong>
       );
     } else if (
@@ -128,14 +121,14 @@ function parseInlineContent(
       // 6. Italic *text* or _text_
       nodes.push(
         <em key={`${k}-i`} className="italic text-slate-900 dark:text-slate-100">
-          {parseInlineContent(part.slice(1, -1), onJumpToCitation, `${k}-i`)}
+          {parseInlineContent(part.slice(1, -1), citationUrl, `${k}-i`)}
         </em>
       );
     } else if (part.startsWith('~~') && part.endsWith('~~') && part.length >= 5) {
       // 7. Strikethrough ~~text~~
       nodes.push(
         <del key={`${k}-del`} className="line-through opacity-75">
-          {parseInlineContent(part.slice(2, -2), onJumpToCitation, `${k}-del`)}
+          {parseInlineContent(part.slice(2, -2), citationUrl, `${k}-del`)}
         </del>
       );
     } else {
@@ -178,7 +171,7 @@ function normalizeMarkdownText(raw: string): string {
 export function MarkdownSynthesis({
   content,
   isTyping = false,
-  onJumpToCitation,
+  citationUrl,
   className,
 }: MarkdownSynthesisProps) {
   const normalized = React.useMemo(() => normalizeMarkdownText(content), [content]);
@@ -208,7 +201,7 @@ export function MarkdownSynthesis({
               key={`h-${bIdx}`}
               className="text-xs sm:text-sm font-bold tracking-wide text-slate-900 dark:text-slate-100 pt-2 pb-1 border-b border-slate-200/50 dark:border-white/10"
             >
-              {parseInlineContent(headingMatch[2], onJumpToCitation, `h-${bIdx}`)}
+              {parseInlineContent(headingMatch[2], citationUrl, `h-${bIdx}`)}
             </h4>
           );
         }
@@ -224,7 +217,7 @@ export function MarkdownSynthesis({
               key={`q-${bIdx}`}
               className="pl-3.5 py-1 border-l-2 border-blue-500/50 text-xs sm:text-sm italic text-slate-700 dark:text-slate-300"
             >
-              {parseInlineContent(quoteText, onJumpToCitation, `q-${bIdx}`)}
+              {parseInlineContent(quoteText, citationUrl, `q-${bIdx}`)}
             </blockquote>
           );
         }
@@ -244,7 +237,7 @@ export function MarkdownSynthesis({
                     <li key={`li-${lIdx}`} className="flex items-start gap-2.5 text-xs sm:text-sm">
                       <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-2 shrink-0" />
                       <div className="leading-relaxed text-slate-800 dark:text-slate-200">
-                        {parseInlineContent(bulletMatch[1], onJumpToCitation, `li-${bIdx}-${lIdx}`)}
+                        {parseInlineContent(bulletMatch[1], citationUrl, `li-${bIdx}-${lIdx}`)}
                       </div>
                     </li>
                   );
@@ -252,7 +245,7 @@ export function MarkdownSynthesis({
 
                 return (
                   <p key={`lp-${lIdx}`} className="text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                    {parseInlineContent(lineTrimmed, onJumpToCitation, `lp-${bIdx}-${lIdx}`)}
+                    {parseInlineContent(lineTrimmed, citationUrl, `lp-${bIdx}-${lIdx}`)}
                   </p>
                 );
               })}
@@ -274,7 +267,7 @@ export function MarkdownSynthesis({
                         {numMatch[1]}.
                       </span>
                       <div className="leading-relaxed text-slate-800 dark:text-slate-200">
-                        {parseInlineContent(numMatch[2], onJumpToCitation, `oli-${bIdx}-${lIdx}`)}
+                        {parseInlineContent(numMatch[2], citationUrl, `oli-${bIdx}-${lIdx}`)}
                       </div>
                     </li>
                   );
@@ -282,7 +275,7 @@ export function MarkdownSynthesis({
 
                 return (
                   <p key={`olp-${lIdx}`} className="text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                    {parseInlineContent(lineTrimmed, onJumpToCitation, `olp-${bIdx}-${lIdx}`)}
+                    {parseInlineContent(lineTrimmed, citationUrl, `olp-${bIdx}-${lIdx}`)}
                   </p>
                 );
               })}
@@ -294,7 +287,7 @@ export function MarkdownSynthesis({
         const paragraphText = lines.map((l) => l.trim()).join(' ');
         return (
           <p key={`p-${bIdx}`} className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-            {parseInlineContent(paragraphText, onJumpToCitation, `p-${bIdx}`)}
+            {parseInlineContent(paragraphText, citationUrl, `p-${bIdx}`)}
           </p>
         );
       })}

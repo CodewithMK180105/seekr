@@ -1,3 +1,4 @@
+import { roleQuery } from './role-query.js';
 import { randomUUID } from 'node:crypto';
 import {
   prisma,
@@ -83,8 +84,10 @@ export function filterRelevantResults(
   const yearTokens = subjectTerms.filter((kw) => /^(19|20)\d{2}$/.test(kw));
   const entityLower = parsedQuery.entityCandidate?.toLowerCase().trim();
 
+  const role = roleQuery(parsedQuery.originalQuery);
   const firstPass = items.filter((item) => {
     const content = item.content || '';
+    if (role && (!role.relevantTitle(item.title) || !role.matches(item.title + " " + content))) return false;
     // Preserve lightweight synthetic stubs used in isolated unit-test mocks
     if (content.length < 90 && (item.url || '').includes('example.com')) {
       return true;
@@ -276,7 +279,16 @@ export function applyMultiSignalReranking(
         score: boostedScore,
       };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => {
+      const official = roleQuery(parsedQuery.originalQuery)?.officialUrl;
+      if (official) {
+        const priority = (item: SearchResultItem) => item.url !== official ? 0
+          : /current role holder/i.test(item.content) ? 2 : 1;
+        const difference = priority(b) - priority(a);
+        if (difference) return difference;
+      }
+      return b.score - a.score;
+    });
 }
 
 function applyDiversityControls(items: SearchResultItem[], maxPerDomainInTop = 2): SearchResultItem[] {
@@ -336,6 +348,25 @@ export function deduplicateByDocument(items: SearchResultItem[]): SearchResultIt
  * - Asynchronous, non-blocking query logging and click preparation.
  */
 export class SearchService {
+  // Retrieval may have already collapsed a long document to a secondary section.
+  // Keep the passage, chunk ID and citation excerpt aligned before deduplication.
+  private async preferOfficePassage(items: SearchResultItem[], url?: string) {
+    if (!url) return;
+    const hits = items.filter(item => item.url === url);
+    if (!hits.length || hits.some(item => /current role holder/i.test(item.content))) return;
+    const passage = await prisma.documentChunk.findFirst({
+      where: { documentId: hits[0].documentId, content: { contains: 'current role holder', mode: 'insensitive' } },
+      orderBy: { chunkIndex: 'asc' },
+      select: { id: true, content: true, chunkIndex: true },
+    });
+    if (passage) {
+      items.unshift({
+        ...hits[0], chunkId: passage.id, chunkIndex: passage.chunkIndex, content: passage.content,
+        matchedBy: { keyword: true, vector: false }, keywordRank: null, vectorRank: null,
+      });
+    }
+  }
+
   private readonly keywordRetriever: Retriever;
   private readonly vectorRetriever: Retriever;
   private readonly rrfService: RrfRankingService;
@@ -431,6 +462,7 @@ export class SearchService {
     }
 
     // Use cleaned query for retrieval engines to strip conversational prefixes
+    const officeUrl = roleQuery(cleanQuery)?.officialUrl;
     const retrievalQuery = parsedQuery.cleanedQuery || cleanQuery;
 
     onProgress?.({
@@ -447,7 +479,9 @@ export class SearchService {
         searchMode: mode,
       });
 
-      if (cacheMatch.matched && cacheMatch.payload) {
+      if (cacheMatch.matched && cacheMatch.payload && (!officeUrl || (cacheMatch.payload[0]?.url === officeUrl && /current role holder/i.test(cacheMatch.payload[0].content))) && (!roleQuery(cleanQuery) ||
+        (cacheMatch.matchStrategy === "EXACT" && cacheMatch.payload.length > 0 &&
+          filterRelevantResults(cacheMatch.payload, parsedQuery, mode).length === cacheMatch.payload.length))) {
         const cachedResults = cacheMatch.payload.slice(0, limit);
         const latencyMs = Date.now() - startTime;
 
@@ -610,6 +644,7 @@ export class SearchService {
     }
 
     // 3. Strict Local Relevance Gate (rejects unrelated DB pages before sufficiency & display)
+    await this.preferOfficePassage(allRankedResults, officeUrl);
     const relevantLocalResults = filterRelevantResults(allRankedResults, parsedQuery, mode);
 
     // 4. Multi-Signal Reranking (Title Match, Content Quality, Query-intent Freshness)
@@ -636,7 +671,8 @@ export class SearchService {
     });
 
     let dynamicallyCrawled = false;
-    if (sufficiency.action === 'TRIGGER_WEB_DISCOVERY') {
+    if (sufficiency.action === 'TRIGGER_WEB_DISCOVERY' ||
+        (!params.sourceId && officeUrl && !initialUniqueDocs.some(item => item.url === officeUrl))) {
       try {
         console.log(`[SearchService] Sufficiency policy triggered web discovery: ${sufficiency.reason}`);
         onProgress?.({
@@ -645,22 +681,23 @@ export class SearchService {
           message: `Expanding search: discovering verified web sources for "${retrievalQuery}"...`,
         });
 
-        const crawledItems = await this.dynamicCrawler.crawlForQuery(retrievalQuery, {
-          maxPages: sufficiency.targetDiscoveryCount,
+        const crawledItems = await this.dynamicCrawler.crawlForQuery(roleQuery(cleanQuery)?.discovery ?? retrievalQuery, {
+          maxPages: sufficiency.targetDiscoveryCount || 3,
         });
         if (crawledItems.length > 0) {
+          await this.preferOfficePassage(crawledItems, officeUrl);
           const combined = [...relevantLocalResults, ...crawledItems];
           const filteredCombined = filterRelevantResults(combined, parsedQuery, mode);
-          const effectiveCombined = filteredCombined.length > 0 ? filteredCombined : crawledItems;
-          dynamicallyCrawled = true;
+          const accepted = filteredCombined.filter(item => crawledItems.includes(item));
+          dynamicallyCrawled = accepted.length > 0;
           rerankedResults = pruneTitleAnchoredNoise(
-            applyMultiSignalReranking(effectiveCombined, parsedQuery),
+            applyMultiSignalReranking(filteredCombined, parsedQuery),
             parsedQuery
           );
 
           onProgress?.({
             type: 'NEW_RESULTS',
-            newItems: crawledItems,
+            newItems: rerankedResults.filter(item => accepted.some(hit => hit.chunkId === item.chunkId)),
             total: deduplicateByDocument(rerankedResults).length,
           });
         }

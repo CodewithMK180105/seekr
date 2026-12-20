@@ -28,7 +28,7 @@ export interface SearchResponseData {
   cacheType?: 'EXACT' | 'SEMANTIC' | string;
   cacheSimilarity?: number;
   dynamicallyCrawled?: boolean;
-  queryId: string;
+  searchQueryId: string;
   pagination: {
     page: number;
     limit: number;
@@ -225,7 +225,7 @@ export function executeSearchProgressive(
             query: params.q,
             mode: params.mode || 'HYBRID',
             latencyMs: 50,
-            queryId: 'local',
+            searchQueryId: 'local',
             pagination: {
               page: params.page || 1,
               limit: params.limit || 10,
@@ -293,7 +293,9 @@ export async function fetchSuggestions(query: string, limit = 6): Promise<Sugges
 
     if (!res.ok) return [];
     const body = await res.json();
-    return body?.data?.suggestions || [];
+    return (body?.data?.suggestions ?? []).map((item: string | SuggestionItem) =>
+      typeof item === 'string' ? {text: item, source: 'title'} : item
+    );
   } catch (err) {
     console.warn('[api] Failed to fetch suggestions:', err);
     return [];
@@ -304,9 +306,9 @@ export async function fetchSuggestions(query: string, limit = 6): Promise<Sugges
  * Track user clicks on search results for CTR analytics (non-blocking).
  */
 export async function recordSearchClick(params: {
-  queryId: string;
-  resultChunkId: string;
-  clickedRank: number;
+  searchQueryId: string;
+  chunkId: string;
+  action: 'click';
 }): Promise<void> {
   try {
     await fetch(`${API_BASE_URL}/api/v1/search/feedback`, {

@@ -1,22 +1,19 @@
 'use client';
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { SearchMode } from '@seekr/types';
-import { AmbientBackground } from '@/components/layout/AmbientBackground';
+import { Picker, Reading, modes } from '@/components/search/Controls';
+import { Lake } from '@/components/layout/Lake';
 import {
-  DashboardSidebar,
+
   DashboardTab,
   HistoryEntry,
 } from '@/components/dashboard/DashboardSidebar';
 import { DashboardTelemetryView } from '@/components/dashboard/DashboardTelemetryView';
-import { SearchBox } from '@/components/search/SearchBox';
 import { SearchResults } from '@/components/search/SearchResults';
 import { SearchAnalyticsModal } from '@/components/search/SearchAnalyticsModal';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
-import { ScrollReadingProgress } from '@/components/ui/ScrollReveal';
-import { Spinner } from '@/components/ui/loaders';
 import {
   executeSearchProgressive,
   fetchSearchAnalytics,
@@ -26,63 +23,15 @@ import {
   SearchResultItem,
   SystemHealthData,
 } from '@/lib/api';
-import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Database,
-  ShieldCheck,
-  Sparkles,
-  Zap,
-  ArrowUpRight,
-  BarChart2,
-  RotateCcw,
-  Menu,
-  Home,
-  Bookmark,
-  History,
-  ExternalLink,
-  Trash2,
-  Clock,
-  Activity,
-  Gauge,
-  Layers,
-  CheckCircle2,
-} from 'lucide-react';
+import { fetchSuggestions, SuggestionItem } from '@/lib/api';
+import { Search, ArrowUp, ArrowUpRight, Bookmark, History, Activity, Trash2, Sparkles, Shuffle, LoaderCircle, Keyboard, X } from 'lucide-react';
 
-const CURATED_TOPICS = [
-  {
-    title: 'Data Storage & Recovery',
-    description: 'How modern memory stores save snapshots and recover after unexpected crashes.',
-    query: 'How does Redis persistence and snapshotting work?',
-    icon: Database,
-    tag: 'Database',
-    accent: 'text-blue-500',
-  },
-  {
-    title: 'Web Security & Protection',
-    description: 'Preventing private network leaks and SSRF vulnerabilities in automated crawlers.',
-    query: 'What protects web crawlers against SSRF vulnerabilities?',
-    icon: ShieldCheck,
-    tag: 'Security',
-    accent: 'text-emerald-500',
-  },
-  {
-    title: 'Concept & Semantic Search',
-    description: 'Finding relevant knowledge by meaning and context even when words differ.',
-    query: 'How does vector similarity search find related concepts?',
-    icon: Sparkles,
-    tag: 'Discovery',
-    accent: 'text-purple-500',
-  },
-  {
-    title: 'High-Speed Caching',
-    description: 'Accelerating repeated queries and eliminating rate limits with tiered memory.',
-    query: 'How does tiered caching speed up retrieval?',
-    icon: Zap,
-    tag: 'Performance',
-    accent: 'text-amber-500',
-  },
+const topicSets = [
+  ['Why do leaves change color?', 'How do tides work?', 'History of the Silk Road'],
+  ['How do solar sails work?', 'The oldest cities', 'Why do we dream?'],
+  ['How does GPS work?', 'Volcanic islands', 'Origins of jazz'],
+  ['How do bees navigate?', 'Deep ocean life', 'How is glass made?'],
 ];
 
 const VALID_MODES: SearchMode[] = ['HYBRID', 'SEMANTIC', 'KEYWORD'];
@@ -98,10 +47,10 @@ const TAB_LABELS: Record<DashboardTab, string> = {
 
 function DashboardContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('search');
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [searchData, setSearchData] = useState<SearchResponseData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -234,18 +183,21 @@ function DashboardContent() {
       setIsLoading(true);
       setError(null);
       setActiveQuery(trimmed);
+      setDraft(trimmed);
+      setMode(mode);
+      setFocused(false);
+      setSearchData(null);
       setActiveMode(mode);
       setProgressivePhase(null);
-      if (page === 1) {
-        setSelectedSourceFilter(null);
-      }
+      setSelectedSourceFilter(null);
 
       if (syncUrl && typeof window !== 'undefined') {
+        lastBootQueryRef.current = [trimmed, mode, page].join("::");
         const params = new URLSearchParams();
         params.set('q', trimmed);
         if (mode !== 'HYBRID') params.set('mode', mode);
         if (page > 1) params.set('page', String(page));
-        router.replace(`/dashboard?${params.toString()}`, { scroll: false });
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
       }
 
       cancelSearchRef.current = executeSearchProgressive(
@@ -266,7 +218,7 @@ function DashboardContent() {
               recordHistoryEntry(trimmed, mode, data.pagination.total, data.latencyMs);
             }
             if (page > 1 && typeof window !== 'undefined') {
-              window.scrollTo({ top: 180, behavior: 'smooth' });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }
           },
           onError: (err: any) => {
@@ -278,7 +230,7 @@ function DashboardContent() {
         }
       );
     },
-    [router, recordHistoryEntry]
+    [router, pathname, recordHistoryEntry]
   );
 
   // Trigger initial search if URL carries ?q=...
@@ -311,567 +263,146 @@ function DashboardContent() {
     lastBootQueryRef.current = null;
     setActiveTab('search');
     setSearchData(null);
-    setActiveQuery('');
+    setActiveQuery("");
+    setDraft("");
     setError(null);
     setIsLoading(false);
     setProgressivePhase(null);
     setSelectedSourceFilter(null);
-    router.replace('/dashboard', { scroll: false });
+    router.replace(pathname, { scroll: false });
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
-  const totalQueries = analytics?.totalQueries ?? 0;
-  const avgLatency = analytics?.avgLatencyMs ?? 0;
-  const p50Latency = analytics?.p50LatencyMs ?? 0;
-  const searchCtr = analytics?.searchCtr ?? 0;
-  const ctrPercent = Number(searchCtr > 1 ? searchCtr : searchCtr * 100);
+  const home = activeTab === 'search' && !activeQuery;
+  const [topicSet,setTopicSet] = useState(0);
+  const [suggesting,setSuggesting] = useState(false);
+  const help = useRef<HTMLDialogElement>(null);
+  const [draft,setDraft] = useState('');
+  const [mode,setMode] = useState<SearchMode>('HYBRID');
+  const [suggestions,setSuggestions] = useState<SuggestionItem[]>([]);
+  const [focused,setFocused] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(()=>{
+    const key = (event: KeyboardEvent)=>{
+      if (help.current?.open) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='k'){
+        event.preventDefault();
+        setActiveTab('search');
+        requestAnimationFrame(()=>input.current?.select());
+      }
+    };
+    window.addEventListener('keydown',key);
+    return ()=>window.removeEventListener('keydown',key);
+  },[]);
+  useEffect(()=>{
+    setSuggestions([]);
+    setSuggesting(false);
+    if(!focused || draft.trim().length<2) return;
+    let live=true;
+    const timer=setTimeout(async()=>{
+      setSuggesting(true);
+      const items=await fetchSuggestions(draft,4);
+      if(live){
+        setSuggestions(items);
+        setSuggesting(false);
+      }
+    },260);
+    return ()=>{live=false;clearTimeout(timer)};
+  },[draft,focused]);
 
-  return (
-    <div className="relative min-h-screen flex selection:bg-blue-600 selection:text-white">
-      <ScrollReadingProgress />
-      <AmbientBackground />
-
-      {/* Persistent Left Dashboard Sidebar */}
-      <DashboardSidebar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        activeMode={activeMode}
-        onSelectMode={setActiveMode}
-        isAiResponseEnabled={isAiResponseEnabled}
-        onToggleAiResponse={setIsAiResponseEnabled}
-        bookmarkCount={bookmarks.length}
-        history={history}
-        onRunHistoryQuery={(q, m) => runSearch(q, m, 1)}
-        onClearHistory={() => persistHistory([])}
-        health={health}
-        isCheckingHealth={isCheckingHealth}
-        isOpenMobile={mobileSidebarOpen}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
-      />
-
-      {/* Main Dashboard Column */}
-      <div className="flex-1 min-w-0 flex flex-col p-3 sm:p-4 lg:p-5 gap-4">
-        {/* Compact Sticky Workspace Topbar */}
-        <header className="sticky top-3 z-30 glass-panel rounded-2xl px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(true)}
-              aria-label="Open dashboard sidebar"
-              className="lg:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 transition"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-400 dark:text-slate-500 font-medium">
-                Workspace
-              </span>
-              <span className="hidden sm:inline text-slate-300 dark:text-slate-600">/</span>
-              <h1 className="font-bold text-slate-900 dark:text-white truncate">
-                {TAB_LABELS[activeTab]}
-              </h1>
-              <Badge variant="glass" className="hidden md:inline-flex text-[10px] font-mono">
-                {activeMode}
-              </Badge>
-            </div>
+  const tabs = [
+    ['search','Search',Search],['bookmarks','Saved',Bookmark],
+    ['history','History',History],['telemetry','Analytics',Activity],
+  ] as const;
+  return <div className={'seek '+(home?'home':'')}>
+    {home && <Lake/>}
+    <header className="mast">
+      <button className="brand" onClick={handleResetDashboard}>
+        <svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.4">
+          {[5,10,15].map(r=><ellipse key={r} cx="20" cy={27-r*.45} rx={r*1.16} ry={r*.52}/>)}
+          <circle cx="20" cy="8" r="3" fill="currentColor"/>
+        </svg>Seekr
+      </button>
+      <nav>{tabs.map(([tab,label,Icon])=><button key={tab} aria-pressed={activeTab===tab}
+        onClick={()=>setActiveTab(tab)}><Icon size={16}/>{label}</button>)}</nav>
+      <ThemeToggle/>
+    </header>
+    <main>
+      {activeTab==='search' ? <>
+        {home && <h1>What would you like to <em>find?</em></h1>}
+        <form className="composer" onSubmit={event=>{
+          event.preventDefault();
+          input.current?.blur();
+          runSearch(draft,mode);
+        }}>
+          <div className="entry">
+            <Search size={22}/>
+            <input ref={input} type="search" aria-label="Search" placeholder="Ask a question or search the web..."
+              value={draft} onChange={e=>setDraft(e.target.value)}
+              onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
+              onKeyDown={e=>{if(e.key==='Escape') input.current?.blur()}}/>
+            {suggesting && <LoaderCircle size={17} className="spin" aria-label="Finding suggestions"/>}
+            {!draft && <button type="button" aria-label="Search shortcuts" onClick={()=>help.current?.showModal()}><kbd>Ctrl K</kbd></button>}
           </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {(searchData || activeQuery) && activeTab === 'search' && (
-              <Button
-                type="button"
-                variant="glass"
-                size="sm"
-                onClick={handleResetDashboard}
-                className="gap-1.5 text-xs"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Clear Search</span>
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setIsAnalyticsOpen(true)}
-              className="gap-1.5 text-xs"
-            >
-              <BarChart2 className="w-3.5 h-3.5 text-blue-500" />
-              <span className="hidden sm:inline">Quick Insights</span>
-            </Button>
-
-            <Link href="/" className="hidden sm:inline-flex">
-              <Button variant="glass" size="sm" className="gap-1.5 text-xs">
-                <Home className="w-3.5 h-3.5" />
-                <span>Home</span>
-              </Button>
-            </Link>
-
-            <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-0.5" />
-            <ThemeToggle />
+          <div className="tools">
+            <Picker label="Search mode" value={mode} options={modes} onChange={setMode}/>
+            <button type="button" role="switch" aria-checked={isAiResponseEnabled}
+              onClick={()=>setIsAiResponseEnabled(v=>!v)}><Sparkles size={16}/>AI answer<span/></button>
+            <Button className="go" type="submit" aria-label="Submit search">{isLoading || progressivePhase ? <LoaderCircle className="spin" size={21}/> : <ArrowUp size={21}/>}</Button>
           </div>
-        </header>
-
-        {/* Main Workspace Body */}
-        <main className="flex-1 flex flex-col gap-5 min-w-0">
-          {/* TAB 1: SEARCH CONSOLE */}
-          {activeTab === 'search' && (
-            <>
-              {/* Full-Width Glass Search Command Panel */}
-              <section
-                aria-label="Search console"
-                className="glass-card rounded-3xl p-4 sm:p-6"
-              >
-                <SearchBox
-                  variant="dashboard"
-                  onSearch={(q, m) => runSearch(q, m, 1)}
-                  isLoading={isLoading}
-                  initialQuery={activeQuery}
-                  initialMode={activeMode}
-                />
-              </section>
-
-              {/* Error Alert */}
-              {error && (
-                <div className="p-4 rounded-2xl glass-panel bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-sm flex items-center justify-between gap-3">
-                  <span>{error}</span>
-                  <button
-                    type="button"
-                    onClick={() => setError(null)}
-                    className="text-xs underline font-semibold hover:opacity-80 shrink-0"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-
-              {/* Active Search Results */}
-              {(searchData || isLoading) && (
-                <SearchResults
-                  data={searchData}
-                  isLoading={isLoading}
-                  activeQuery={activeQuery}
-                  onPageChange={(page) => runSearch(activeQuery, activeMode, page)}
-                  selectedSourceFilter={selectedSourceFilter}
-                  onSelectSourceFilter={setSelectedSourceFilter}
-                  isAiResponseEnabled={isAiResponseEnabled}
-                  onToggleAiResponse={setIsAiResponseEnabled}
-                  progressivePhase={progressivePhase}
-                  bookmarkedIds={bookmarkedIds}
-                  onToggleBookmark={handleToggleBookmark}
-                />
-              )}
-
-              {/* Idle Search Console Overview (KPIs + Collections + Trending Queries) */}
-              {!searchData && !isLoading && (
-                <div className="space-y-5 animate-in fade-in duration-300">
-                  {/* Live Engine KPI Strip */}
-                  <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
-                    <Card className="p-4 glass-card space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        <span>Total Queries</span>
-                        <Activity className="w-3.5 h-3.5 text-blue-500" />
-                      </div>
-                      <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">
-                        {analytics ? totalQueries.toLocaleString() : '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {analytics ? 'Live telemetry total' : 'Connecting to analytics'}
-                      </div>
-                    </Card>
-
-                    <Card className="p-4 glass-card space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        <span>Avg Latency</span>
-                        <Gauge className="w-3.5 h-3.5 text-emerald-500" />
-                      </div>
-                      <div className="text-2xl font-extrabold font-mono text-blue-600 dark:text-blue-400">
-                        {analytics ? `${avgLatency.toFixed(1)}ms` : '18.0ms'}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                        {analytics ? `P50: ${p50Latency.toFixed(0)}ms` : 'P50 local target'}
-                      </div>
-                    </Card>
-
-                    <Card className="p-4 glass-card space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        <span>Match CTR</span>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-indigo-500" />
-                      </div>
-                      <div className="text-2xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
-                        {analytics ? `${ctrPercent.toFixed(1)}%` : '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Searches with source clicks
-                      </div>
-                    </Card>
-
-                    <Card className="p-4 glass-card space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        <span>Saved Sources</span>
-                        <Bookmark className="w-3.5 h-3.5 text-amber-500" />
-                      </div>
-                      <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">
-                        {bookmarks.length}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Bookmarked in workspace
-                      </div>
-                    </Card>
-                  </div>
-
-                  {/* 2-Column Dashboard Grid */}
-                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                    {/* Left: Knowledge Collections */}
-                    <div className="xl:col-span-7 space-y-3">
-                      <div className="flex items-center justify-between px-1">
-                        <div>
-                          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                            Knowledge Collections
-                          </h2>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Launch a pre-configured hybrid search across verified topics
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        {CURATED_TOPICS.map((topic) => {
-                          const Icon = topic.icon;
-                          return (
-                            <Card
-                              key={topic.title}
-                              onClick={() => runSearch(topic.query, activeMode, 1)}
-                              className="p-5 glass-card cursor-pointer group hover:-translate-y-1 flex flex-col justify-between space-y-3"
-                            >
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <div
-                                    className={`p-2 rounded-xl bg-slate-100/80 dark:bg-white/10 ${topic.accent}`}
-                                  >
-                                    <Icon className="w-4 h-4" />
-                                  </div>
-                                  <Badge variant="glass" className="text-[10px] font-normal">
-                                    {topic.tag}
-                                  </Badge>
-                                </div>
-                                <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                                  {topic.title}
-                                </h3>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
-                                  {topic.description}
-                                </p>
-                              </div>
-
-                              <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                                <span>Query collection</span>
-                                <ArrowUpRight className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 transition-opacity" />
-                              </div>
-                            </Card>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Right: Trending Queries + Pipeline Status */}
-                    <div className="xl:col-span-5 space-y-4">
-                      <Card className="p-5 glass-card space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                            Top Searched Queries
-                          </h2>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('telemetry')}
-                            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                          >
-                            Full telemetry →
-                          </button>
-                        </div>
-
-                        {analytics?.topQueries && analytics.topQueries.length > 0 ? (
-                          <ul className="space-y-1.5">
-                            {analytics.topQueries.slice(0, 5).map((q, idx) => (
-                              <li key={idx}>
-                                <button
-                                  type="button"
-                                  onClick={() => runSearch(q.query, activeMode, 1)}
-                                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl glass-pill hover:border-blue-500/30 text-left text-xs transition-all"
-                                >
-                                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                                    {q.query}
-                                  </span>
-                                  <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                                    {q.count}×
-                                  </span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
-                            Run your first query above or select a knowledge collection to begin populating telemetry.
-                          </p>
-                        )}
-                      </Card>
-
-                      <Card className="p-5 glass-card space-y-3">
-                        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          <Layers className="w-3.5 h-3.5 text-blue-500" />
-                          <span>Active Retrieval Pipeline</span>
-                        </div>
-                        <div className="space-y-2 text-xs">
-                          <div className="flex items-center justify-between py-1.5 border-b border-slate-200/60 dark:border-white/10">
-                            <span className="text-slate-600 dark:text-slate-300">Hybrid Fusion</span>
-                            <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
-                              RRF (k=60)
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5 border-b border-slate-200/60 dark:border-white/10">
-                            <span className="text-slate-600 dark:text-slate-300">Vector Index</span>
-                            <span className="font-mono font-semibold text-purple-600 dark:text-purple-400">
-                              pgvector 768d HNSW
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5 border-b border-slate-200/60 dark:border-white/10">
-                            <span className="text-slate-600 dark:text-slate-300">Crawler Security</span>
-                            <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                              SSRF Guard Active
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="text-slate-600 dark:text-slate-300">AI Synthesis</span>
-                            <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                              {isAiResponseEnabled ? 'Enabled' : 'On Demand'}
-                            </span>
-                          </div>
-                        </div>
-                      </Card>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* TAB 2: SAVED BOOKMARKS */}
-          {activeTab === 'bookmarks' && (
-            <section className="space-y-4 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                    Saved Bookmarks ({bookmarks.length})
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Starred articles and verified documentation saved during your research sessions
-                  </p>
-                </div>
-                {bookmarks.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="glass"
-                    size="sm"
-                    onClick={() => persistBookmarks([])}
-                    className="gap-1.5 text-xs text-rose-500"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Clear All</span>
-                  </Button>
-                )}
-              </div>
-
-              {bookmarks.length === 0 ? (
-                <Card className="p-12 text-center space-y-3 glass-card">
-                  <Bookmark className="w-8 h-8 text-amber-500 mx-auto" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    No saved bookmarks yet
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                    Click the star icon on any search result in the Search Console to save it here for quick reference.
-                  </p>
-                  <div className="pt-2">
-                    <Button size="sm" onClick={() => setActiveTab('search')}>
-                      Go to Search Console
-                    </Button>
-                  </div>
-                </Card>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {bookmarks.map((item) => (
-                    <Card
-                      key={item.chunkId}
-                      className="p-5 glass-card flex flex-col justify-between space-y-3"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <a
-                            href={item.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-sm font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-1.5"
-                          >
-                            <span>{item.title}</span>
-                            <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleBookmark(item)}
-                            title="Remove bookmark"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 transition-colors shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 leading-relaxed">
-                          {item.content}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="truncate font-mono text-blue-600 dark:text-blue-400">
-                          {item.url}
-                        </span>
-                        <Badge variant="secondary" className="text-[10px] shrink-0">
-                          {item.sourceType}
-                        </Badge>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* TAB 3: QUERY HISTORY */}
-          {activeTab === 'history' && (
-            <section className="space-y-4 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                    Query History ({history.length})
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Click any previous query to re-run it immediately in the Search Console
-                  </p>
-                </div>
-                {history.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="glass"
-                    size="sm"
-                    onClick={() => persistHistory([])}
-                    className="gap-1.5 text-xs text-rose-500"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Clear History</span>
-                  </Button>
-                )}
-              </div>
-
-              {history.length === 0 ? (
-                <Card className="p-12 text-center space-y-3 glass-card">
-                  <History className="w-8 h-8 text-blue-500 mx-auto" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    No recent search history
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                    Your executed queries, selected modes, and response latencies will be logged here automatically.
-                  </p>
-                  <div className="pt-2">
-                    <Button size="sm" onClick={() => setActiveTab('search')}>
-                      Start Searching
-                    </Button>
-                  </div>
-                </Card>
-              ) : (
-                <Card className="glass-card divide-y divide-slate-200/60 dark:divide-white/10 overflow-hidden">
-                  {history.map((entry, idx) => (
-                    <div
-                      key={`${entry.query}-${idx}`}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/40 dark:hover:bg-white/5 transition-colors"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => runSearch(entry.query, entry.mode, 1)}
-                          className="text-sm font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 text-left truncate block max-w-full"
-                        >
-                          {entry.query}
-                        </button>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                          <Badge variant="glass" className="text-[10px] font-mono">
-                            {entry.mode}
-                          </Badge>
-                          {typeof entry.totalResults === 'number' && (
-                            <span>{entry.totalResults} results</span>
-                          )}
-                          {typeof entry.latencyMs === 'number' && (
-                            <span className="font-mono">{entry.latencyMs}ms</span>
-                          )}
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {new Date(entry.timestamp).toLocaleTimeString([], {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </div>
-                      </div>
-
-                      <Button
-                        type="button"
-                        variant="glass"
-                        size="sm"
-                        onClick={() => runSearch(entry.query, entry.mode, 1)}
-                        className="gap-1.5 text-xs shrink-0 self-start sm:self-center"
-                      >
-                        <span>Re-run</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  ))}
-                </Card>
-              )}
-            </section>
-          )}
-
-          {/* TAB 4: ENGINE TELEMETRY */}
-          {activeTab === 'telemetry' && (
-            <DashboardTelemetryView
-              analytics={analytics}
-              loading={loadingAnalytics}
-              onRefresh={loadAnalytics}
-              onRunQuery={(q, m) => runSearch(q, m || activeMode, 1)}
-            />
-          )}
-        </main>
-      </div>
-
-      <SearchAnalyticsModal
-        isOpen={isAnalyticsOpen}
-        onClose={() => setIsAnalyticsOpen(false)}
-      />
-    </div>
-  );
+          {focused && suggestions.length>0 && <div className="suggest">
+            {suggestions.map(({text})=><button type="button" key={text} onMouseDown={e=>e.preventDefault()}
+              onClick={()=>runSearch(text,mode)}><Search size={15}/>{text}</button>)}
+          </div>}
+        </form>
+        {home && <div className="topics">
+          {topicSets[topicSet].map(q=>
+            <button key={q} onClick={()=>runSearch(q,mode)}><ArrowUpRight size={15}/>{q}</button>)}
+          <button className="shuffle" aria-label="New suggestions" title="New suggestions"
+            onClick={()=>setTopicSet(n=>(n+1)%topicSets.length)}><Shuffle size={15}/></button>
+        </div>}
+        {error && <p role="alert">{error}</p>}
+        {activeQuery && !error && <SearchResults
+          data={searchData} isLoading={isLoading} activeQuery={activeQuery}
+          onPageChange={page=>runSearch(activeQuery,activeMode,page)}
+          selectedSourceFilter={selectedSourceFilter} onSelectSourceFilter={setSelectedSourceFilter}
+          isAiResponseEnabled={isAiResponseEnabled} progressivePhase={progressivePhase}
+          bookmarkedIds={bookmarkedIds} onToggleBookmark={handleToggleBookmark}/>}
+      </> : <>
+        <div className="line"><h2>{TAB_LABELS[activeTab]}</h2>
+          {activeTab==='history' && !!history.length && <button onClick={()=>persistHistory([])}>Clear history</button>}
+          {activeTab==='telemetry' && <button onClick={()=>setIsAnalyticsOpen(true)}>Quick insights</button>}
+        </div>
+        {activeTab==='bookmarks' && (bookmarks.length ? bookmarks.map(item=>
+          <article key={item.chunkId}><div className="line"><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
+            <button aria-label="Remove bookmark" onClick={()=>handleToggleBookmark(item)}><Bookmark fill="currentColor" size={18}/></button></div>
+            <p>{item.content.slice(0,280)}</p></article>) : <p>Use the bookmark icon on a result to save it here.</p>)}
+        {activeTab==='history' && (history.length ? history.map(item=>
+          <article key={item.timestamp} className="line">
+            <button onClick={()=>runSearch(item.query,item.mode)}>{item.query}</button>
+            <small>{item.mode} &middot; {new Date(item.timestamp).toLocaleDateString()}</small>
+            <button aria-label="Remove from history" onClick={()=>persistHistory(history.filter(x=>x!==item))}><Trash2 size={16}/></button>
+          </article>) : <p>Your recent searches will appear here.</p>)}
+        {activeTab==='telemetry' && <DashboardTelemetryView analytics={analytics} loading={loadingAnalytics}
+          onRefresh={loadAnalytics} onRunQuery={(q,m)=>runSearch(q,m||activeMode)}/>}
+      </>}
+    </main>
+    {home && <footer>{isCheckingHealth ? <Reading label="Checking engine" variant="inline"/> :
+        <span>{health?.status==='ok'?'Engine online':'Engine unavailable'}</span>}
+      <button onClick={()=>help.current?.showModal()}><Keyboard size={16}/>Search tips</button>
+      <button onClick={()=>setActiveTab('history')}><History size={15}/>Recent searches</button></footer>}
+    <dialog ref={help} className="tips" aria-label="Search tips">
+      <div className="line"><h2>Search tips</h2><button aria-label="Close tips" onClick={()=>help.current?.close()}><X size={19}/></button></div>
+      {modes.map(({label,detail,icon:Icon})=><p key={label}>{Icon && <Icon size={17}/>}<strong>{label}</strong>{detail}</p>)}
+      <p><Sparkles size={17}/><strong>AI answer</strong>Read a summary with links to the sources.</p>
+      <hr/><p><kbd>Ctrl / Cmd + K</kbd>Focus search</p><p><kbd>Enter</kbd>Run search</p>
+    </dialog>
+    <SearchAnalyticsModal isOpen={isAnalyticsOpen} onClose={()=>setIsAnalyticsOpen(false)}/>
+  </div>;
 }
 
-export default function DashboardPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center p-8">
-          <div className="glass-panel rounded-2xl px-6 py-4 flex items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-200">
-            <Spinner size="sm" label="Loading Search Dashboard" />
-            <span>Loading Search Dashboard...</span>
-          </div>
-        </div>
-      }
-    >
-      <DashboardContent />
-    </Suspense>
-  );
+export default function DashboardPage(){
+  return <Suspense fallback={<div className="seek boot"><Reading label="Opening Seekr" variant="inline"/></div>}><DashboardContent/></Suspense>;
 }

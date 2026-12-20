@@ -1,3 +1,4 @@
+import { roleQuery } from '../search/services/role-query.js';
 import {
   SearchProviderRegistry,
   SearchProviderCandidate,
@@ -36,10 +37,12 @@ export class WebDiscoveryService {
     const rawQuery = query.trim();
     if (!rawQuery) return [];
 
+    const role = roleQuery(rawQuery);
     const discovered: DiscoveredUrl[] = [];
     const seenUrls = new Set<string>();
 
     const addCandidate = (cand: SearchProviderCandidate) => {
+      if (role && (!role.relevantTitle(cand.title) || !role.matches(cand.title + " " + (cand.snippet ?? "")))) return;
       const normalized = normalizeUrl(cand.url);
       if (!normalized) return;
       if (seenUrls.has(normalized)) return;
@@ -59,31 +62,33 @@ export class WebDiscoveryService {
         title: cand.title,
         snippet: cand.snippet,
         source: cand.provider,
-        relevanceScore: validation.score,
+        relevanceScore: normalized === role?.officialUrl ? 1 : validation.score,
         domain: cand.domain,
       });
     };
 
+    if (role?.officialUrl) {
+      addCandidate({
+        url: role.officialUrl, title: role.discovery, provider: 'official-directory',
+        domain: new URL(role.officialUrl).hostname, rank: 1,
+      });
+    }
     const providers = this.registry.getAvailableProviders();
 
-    for (const provider of providers) {
-      if (discovered.length >= maxUrls) break;
+    const batches = await Promise.all(providers.map(async provider => {
 
       try {
-        const candidates = await provider.search(rawQuery, {
+        return await provider.search(rawQuery, {
           maxResults: maxUrls * 2,
           timeoutMs: 6000,
         });
 
-        for (const cand of candidates) {
-          addCandidate(cand);
-          if (discovered.length >= maxUrls) break;
-        }
       } catch (err: any) {
         console.warn(`[WebDiscovery] Provider "${provider.name}" failed:`, err?.message || err);
-        // Continue to other providers gracefully
+        return [];
       }
-    }
+    }));
+    for (const candidate of batches.flat()) addCandidate(candidate);
 
     // Sort by relevance score descending
     discovered.sort((a, b) => b.relevanceScore - a.relevanceScore);

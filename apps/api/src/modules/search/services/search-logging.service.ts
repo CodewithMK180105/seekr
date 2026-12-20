@@ -15,6 +15,13 @@ export interface SearchLogEvent {
   results?: SearchResultItem[];
 }
 
+// Feedback may arrive before the asynchronous nested query+results write commits.
+const pendingLogs = new Map<string, Promise<void>>();
+
+export function waitForSearchLog(id: string) {
+  return pendingLogs.get(id);
+}
+
 export class SearchLoggingService {
   constructor(private readonly prisma: PrismaClient = defaultPrisma) {}
 
@@ -23,6 +30,16 @@ export class SearchLoggingService {
    * This is designed to be non-blocking and will never throw to the caller.
    */
   async logSearch(event: SearchLogEvent): Promise<void> {
+    const write = this.persist(event);
+    pendingLogs.set(event.searchQueryId, write);
+    try {
+      await write;
+    } finally {
+      pendingLogs.delete(event.searchQueryId);
+    }
+  }
+
+  private async persist(event: SearchLogEvent): Promise<void> {
     try {
       const cleanQuery = event.query.trim();
       if (!cleanQuery) return;

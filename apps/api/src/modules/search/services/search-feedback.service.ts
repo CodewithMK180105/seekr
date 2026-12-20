@@ -1,3 +1,4 @@
+import { waitForSearchLog } from './search-logging.service.js';
 import { PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma, NotFoundError, BadRequestError } from '@seekr/shared';
 
@@ -25,6 +26,7 @@ export class SearchFeedbackService {
       throw new BadRequestError('Either searchQueryId or searchId must be provided');
     }
 
+    await waitForSearchLog(id);
     // 1. Verify that search query exists
     const searchQuery = await this.prisma.searchQuery.findUnique({
       where: { id },

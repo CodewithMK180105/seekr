@@ -106,9 +106,7 @@ describe('Search Foundation Endpoints', () => {
       if (searchRes.body.data.results.length > 0) {
         const chunkId = searchRes.body.data.results[0].chunkId;
 
-        // Brief delay to allow async logging to complete in DB
-        await new Promise((resolve) => setTimeout(resolve, 200));
-
+        // Immediate feedback must wait for this query to be persisted.
         const feedbackRes = await request(app).post('/api/v1/search/feedback').send({
           searchId,
           chunkId,

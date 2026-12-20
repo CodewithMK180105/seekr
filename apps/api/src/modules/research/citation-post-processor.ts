@@ -28,6 +28,12 @@ export interface CitationVerificationResult {
 }
 
 export class CitationPostProcessor {
+  normalizeReferences(text: string): string {
+    return text.replace(/\[\s*(\d+(?:\s*,\s*\d+)+)\s*\]/g, (_, group: string) =>
+      group.split(',').map(value => '[' + value.trim() + ']').join('')
+    );
+  }
+
   /**
    * Parses, validates, and aligns citations from generated research answers with retrieved source chunks.
    */
@@ -48,7 +54,7 @@ export class CitationPostProcessor {
       sourceMap.set(src.citationIndex, src);
     }
 
-    const sentences = this.splitIntoSentences(answer);
+    const sentences = this.splitIntoSentences(this.normalizeReferences(answer));
     const verifiedCitations: VerifiedCitation[] = [];
     const citedIndices = new Set<number>();
     const claimsWithoutCitations: string[] = [];
@@ -171,7 +177,7 @@ export class CitationPostProcessor {
     }
 
     const sourceSentences = sourceContent
-      .split(/(?<=[.?!])\s+/)
+      .split(/(?<=[.?!])\s+|[\r\n]+/)
       .map((s) => s.trim())
       .filter((s) => s.length > 10);
 
@@ -208,7 +214,7 @@ export class CitationPostProcessor {
       // Jaccard-like keyword overlap
       const score = matches / Math.max(1, claimWords.size);
 
-      if (score > bestScore) {
+      if (score > bestScore || (score === bestScore && sentence.length < bestSentence.length)) {
         bestScore = score;
         bestSentence = sentence;
       }

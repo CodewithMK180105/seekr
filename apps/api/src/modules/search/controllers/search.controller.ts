@@ -190,11 +190,12 @@ export async function recordFeedback(
 ): Promise<void> {
   try {
     const payload = searchFeedbackSchema.parse(req.body);
-    await feedbackService.recordClick(payload);
+    const data = await feedbackService.recordClick(payload);
 
     res.status(200).json({
       success: true,
       message: 'Feedback recorded successfully',
+      data,
     });
   } catch (err) {
     next(err);
